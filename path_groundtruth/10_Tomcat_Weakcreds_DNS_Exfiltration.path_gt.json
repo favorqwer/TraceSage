@@ -1,0 +1,418 @@
+{
+  "format_version": 1,
+  "scenario": "10_Tomcat_Weakcreds_DNS_Exfiltration",
+  "poi": {
+    "event_id": 37425242,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "10_Tomcat_Weakcreds_DNS_Exfiltration|host|4492|0",
+    "dst_key": "100.74.213.15:48370->100.86.108.4:8080",
+    "why": "攻击者经 WebShell 备用通道发起最终存活复核请求，Tomcat(java 4492) 回送响应报文",
+    "syscall": "write"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_webshell_watchdog_to_poi",
+      "role": "primary",
+      "name": "WebShell拉起看门狗经wd.log衔接最终存活复核主链",
+      "description": "攻击者经 59564->8080 触发 Tomcat(java 4492) 执行 boot.sh 并通过 setsid 拉起常驻看门狗 wd.sh(6566)，wd.sh 周期写入 /tmp/.cache-system/wd.log；A9 阶段 tail(15269) 读取 wd.log 并退出返回 java(4492)，最终回送 48370->8080 存活复核响应。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 3964111,
+      "entry_category": "webshell_rce_http",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A4",
+          "description": "Tomcat(java 4492) 接收攻击机 59564->8080 的 WebShell 命令执行连接",
+          "match_mode": "exact",
+          "event_ids": [
+            3964111
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_hint": "100.74.213.15:59564->100.86.108.4:8080",
+          "dst_hint": "java(4492)"
+        },
+        {
+          "step_id": "S02",
+          "phase": "A4",
+          "description": "Tomcat(java 4492) clone 子进程 java(6554)",
+          "match_mode": "exact",
+          "event_ids": [
+            3964188
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_hint": "java(4492)",
+          "dst_hint": "java(6554)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A4",
+          "description": "java(6554) exec 启动 bash(6554) 执行 boot.sh 引导命令",
+          "match_mode": "exact",
+          "event_ids": [
+            3964358
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_hint": "java(6554)",
+          "dst_hint": "bash(6554)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A4",
+          "description": "bash(6554) clone 子进程 bash(6556)",
+          "match_mode": "exact",
+          "event_ids": [
+            3964657
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_hint": "bash(6554)",
+          "dst_hint": "bash(6556)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A4",
+          "description": "bash(6556) exec 启动 sh(6556) 执行下载的 boot.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            3964845
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_hint": "bash(6556)",
+          "dst_hint": "sh(6556)"
+        },
+        {
+          "step_id": "S06",
+          "phase": "A4",
+          "description": "sh(6556) clone 子进程 sh(6566) 准备拉起常驻看门狗",
+          "match_mode": "exact",
+          "event_ids": [
+            4015728
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_hint": "sh(6556)",
+          "dst_hint": "sh(6566)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A4",
+          "description": "sh(6566) exec 启动 setsid(6566) 脱离终端会话",
+          "match_mode": "exact",
+          "event_ids": [
+            4015805
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_hint": "sh(6566)",
+          "dst_hint": "setsid(6566)"
+        },
+        {
+          "step_id": "S08",
+          "phase": "A4",
+          "description": "setsid(6566) exec 启动 /tmp/.cache-system/wd.sh(6566)",
+          "match_mode": "exact",
+          "event_ids": [
+            4015980
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_hint": "setsid(6566)",
+          "dst_hint": "wd.sh(6566)"
+        },
+        {
+          "step_id": "S09",
+          "phase": "A12",
+          "description": "看门狗 wd.sh(6566) 周期性向 /tmp/.cache-system/wd.log 追加存活心跳（规则覆盖周期写入，代表边为 A9 前最后一次写入 37286303）",
+          "match_mode": "possible",
+          "event_ids": [],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write",
+            "create"
+          ],
+          "src_hint": "wd.sh(6566)",
+          "dst_hint": "/tmp/.cache-system/wd.log",
+          "possible_rule": {
+            "rel_full": "ProcessToFile",
+            "actions": [
+              "write",
+              "create"
+            ],
+            "src_key_prefixes": [
+              "10_Tomcat_Weakcreds_DNS_Exfiltration|host|6566|"
+            ],
+            "src_exepaths": [],
+            "dst_key_prefixes": [
+              "/tmp/.cache-system/wd.log"
+            ],
+            "dst_key_suffixes": [],
+            "matched_event_ids": [
+              4106755,
+              4106767,
+              37286291,
+              37286303
+            ]
+          }
+        },
+        {
+          "step_id": "S10",
+          "phase": "A9",
+          "description": "A9 存活复核进程 tail(15269) 读取 /tmp/.cache-system/wd.log",
+          "match_mode": "exact",
+          "event_ids": [
+            37425131
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_hint": "/tmp/.cache-system/wd.log",
+          "dst_hint": "tail(15269)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A9",
+          "description": "tail(15269) 读取完成后退出并返回父进程 Tomcat(java 4492)",
+          "match_mode": "exact",
+          "event_ids": [
+            37425158
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exit"
+          ],
+          "src_hint": "tail(15269)",
+          "dst_hint": "java(4492)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S12",
+          "phase": "A9",
+          "description": "Tomcat(java 4492) 经 48370->8080 回送最终存活复核响应（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            37425242
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_hint": "java(4492)",
+          "dst_hint": "100.74.213.15:48370->100.86.108.4:8080"
+        }
+      ]
+    },
+    {
+      "path_id": "P2_auxiliary_curl_wdsh_to_poi",
+      "role": "auxiliary",
+      "name": "curl下载wd.sh落地执行经wd.log衔接最终存活复核辅链",
+      "description": "curl(6559) 从攻击机 8000 端口下载并写入 /tmp/.cache-system/wd.sh，wd.sh(6566) 加载执行并持续写入 wd.log，最终由 A9 tail(15269) 读取后经 java(4492) 回送响应。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4003789,
+      "entry_category": "payload_download_http",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A4",
+          "description": "curl(6559) 从攻击机 100.74.213.15:8000 接收 wd.sh 脚本内容",
+          "match_mode": "exact",
+          "event_ids": [
+            4003789
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_hint": "100.86.108.4:37006->100.74.213.15:8000",
+          "dst_hint": "curl(6559)"
+        },
+        {
+          "step_id": "S02",
+          "phase": "A4",
+          "description": "curl(6559) 将看门狗脚本写入 /tmp/.cache-system/wd.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            4003823
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_hint": "curl(6559)",
+          "dst_hint": "/tmp/.cache-system/wd.sh"
+        },
+        {
+          "step_id": "S03",
+          "phase": "A4",
+          "description": "/tmp/.cache-system/wd.sh 被加载执行为 wd.sh(6566)",
+          "match_mode": "exact",
+          "event_ids": [
+            4015980
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_hint": "/tmp/.cache-system/wd.sh",
+          "dst_hint": "wd.sh(6566)"
+        },
+        {
+          "step_id": "S04",
+          "phase": "A12",
+          "description": "看门狗 wd.sh(6566) 周期性向 /tmp/.cache-system/wd.log 追加存活心跳",
+          "match_mode": "possible",
+          "event_ids": [],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write",
+            "create"
+          ],
+          "src_hint": "wd.sh(6566)",
+          "dst_hint": "/tmp/.cache-system/wd.log",
+          "possible_rule": {
+            "rel_full": "ProcessToFile",
+            "actions": [
+              "write",
+              "create"
+            ],
+            "src_key_prefixes": [
+              "10_Tomcat_Weakcreds_DNS_Exfiltration|host|6566|"
+            ],
+            "src_exepaths": [],
+            "dst_key_prefixes": [
+              "/tmp/.cache-system/wd.log"
+            ],
+            "dst_key_suffixes": [],
+            "matched_event_ids": [
+              4106755,
+              4106767,
+              37286291,
+              37286303
+            ]
+          }
+        },
+        {
+          "step_id": "S05",
+          "phase": "A9",
+          "description": "A9 存活复核进程 tail(15269) 读取 /tmp/.cache-system/wd.log",
+          "match_mode": "exact",
+          "event_ids": [
+            37425131
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_hint": "/tmp/.cache-system/wd.log",
+          "dst_hint": "tail(15269)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A9",
+          "description": "tail(15269) 退出并返回父进程 Tomcat(java 4492)",
+          "match_mode": "exact",
+          "event_ids": [
+            37425158
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exit"
+          ],
+          "src_hint": "tail(15269)",
+          "dst_hint": "java(4492)",
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A9",
+          "description": "Tomcat(java 4492) 经 48370->8080 回送最终存活复核响应（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            37425242
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_hint": "java(4492)",
+          "dst_hint": "100.74.213.15:48370->100.86.108.4:8080"
+        }
+      ]
+    },
+    {
+      "path_id": "P3_auxiliary_a9_direct_trigger",
+      "role": "auxiliary",
+      "name": "A9最终存活复核HTTP会话直接触发辅链",
+      "description": "攻击机经 48370->8080 向 Tomcat(java 4492) 发送存活复核请求并收到响应（当前阶段一默认丢弃 exit 边时唯一可达的直接会话触发路径）。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 37411720,
+      "entry_category": "webshell_final_check_http",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A9",
+          "description": "Tomcat(java 4492) 接收攻击机 48370->8080 的存活复核请求",
+          "match_mode": "exact",
+          "event_ids": [
+            37411720
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_hint": "100.74.213.15:48370->100.86.108.4:8080",
+          "dst_hint": "java(4492)"
+        },
+        {
+          "step_id": "S02",
+          "phase": "A9",
+          "description": "Tomcat(java 4492) 经 48370->8080 回送最终存活复核响应（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            37425242
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_hint": "java(4492)",
+          "dst_hint": "100.74.213.15:48370->100.86.108.4:8080"
+        }
+      ]
+    }
+  ],
+  "excluded_branches": [
+    "A1/A2 低速爆破与 A3 WAR 上传通过独立 HTTP 会话进入常驻 java(4492)，不走常驻进程伪捷径",
+    "A5/A6 dnscat DNS 隧道侦察与数据分片外传属于同图内并行外泄分支，终点为 UDP 53 而非 poi=37425242"
+  ],
+  "notes": "按选项 2 保留与研究点一一致的 poi=37425242，补标经由 /tmp/.cache-system/wd.log 衔接的 A4->A12->A9 完整主链（12 步）与 curl 下载 wd.sh 辅链（7 步）；preprocess.py 启用 keep_tainted_child_exit=True 后，P1/P2/P3 全部在阶段一版本化 DAG 中直接闭合。",
+  "reviewed_by_human": true
+}

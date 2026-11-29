@@ -1,0 +1,457 @@
+{
+  "format_version": 1,
+  "scenario": "7_DB_Bruteforce_Datawipe",
+  "poi": {
+    "event_id": 1961450,
+    "rel_full": "ProcessToFile",
+    "action": "unlink",
+    "src_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582865122",
+    "dst_key": "/srv/bizapp/logs/bizapp-sync.log",
+    "why": "破坏脚本调用 rm(45984) 彻底删除最后一个业务同步日志 /srv/bizapp/logs/bizapp-sync.log",
+    "syscall": "unlink"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_a3_postgres_db_wipe",
+      "role": "primary",
+      "name": "A3弱口令登录经postgres(37182)衔接A6数据破坏删日志主链",
+      "description": "攻击机 100.74.213.15 在 A3 弱口令命中后经 38182->5432 进入常驻 postgres(37182)，经 postgres(37182) 状态延续衔接 A6 派生子进程投递执行 wipe.sh 并调用 rm 删除 bizapp-sync.log(POI 1961450)。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 1900010,
+      "entry_category": "db_weakcreds_login",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A3",
+          "description": "攻击机弱口令命中后经 38182->5432 连接常驻 postgres(37182) 主进程",
+          "match_mode": "exact",
+          "event_ids": [
+            1900010
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:38182->100.86.108.4:5432",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|37182|0",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A6",
+          "description": "postgres(37182) fork 后端服务进程 postgres(45955)",
+          "match_mode": "exact",
+          "event_ids": [
+            1937905
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|37182|0",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45955|1791986454801322320",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A6",
+          "description": "postgres(45955) fork 子进程 45956 执行 COPY TO PROGRAM",
+          "match_mode": "exact",
+          "event_ids": [
+            1939190
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45955|1791986454801322320",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45956|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A6",
+          "description": "子进程 45956 exec 启动 /bin/sh(45956)",
+          "match_mode": "exact",
+          "event_ids": [
+            1939190
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45956|0",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45956|1791986454953873817",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A6",
+          "description": "/bin/sh(45956) fork 子进程 45957",
+          "match_mode": "exact",
+          "event_ids": [
+            1939326
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45956|1791986454953873817",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954478724",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A6",
+          "description": "子进程 45957 exec 启动 /usr/bin/bash(45957)",
+          "match_mode": "exact",
+          "event_ids": [
+            1939332
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954478724",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954529601",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S07",
+          "phase": "A6",
+          "description": "/usr/bin/bash(45957) fork 子进程 45960",
+          "match_mode": "exact",
+          "event_ids": [
+            1939727
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954529601",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454955822103",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S08",
+          "phase": "A6",
+          "description": "子进程 45960 exec 启动 /bin/bash(45960) 运行解码后的 wipe.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            1939788
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454955822103",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454956026995",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A6",
+          "description": "/bin/bash(45960) fork 子进程 45984",
+          "match_mode": "exact",
+          "event_ids": [
+            1961332
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454956026995",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582685197",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S10",
+          "phase": "A6",
+          "description": "子进程 45984 exec 启动 /usr/bin/rm(45984)",
+          "match_mode": "exact",
+          "event_ids": [
+            1961365
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582685197",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582865122",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A6",
+          "description": "rm(45984) 删除业务同步日志 /srv/bizapp/logs/bizapp-sync.log [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            1961450
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "unlink"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582865122",
+          "dst_key": "/srv/bizapp/logs/bizapp-sync.log",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_aux_a6_db_wipe",
+      "role": "auxiliary",
+      "name": "PostgreSQL COPY TO PROGRAM 投递擦除脚本至文件删除主链",
+      "description": "攻击机经 5432 端口(38814->5432)向 PostgreSQL 下发 COPY TO PROGRAM 载荷，派生 sh/bash 内存解码执行 wipe.sh，最终由 rm(45984) 删除 /srv/bizapp/logs/bizapp-sync.log。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 1937878,
+      "entry_category": "db_rce_wipe_session",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A6",
+          "description": "攻击机经 5432 端口建立破坏连接(38814->5432)连入 postgres(37182)",
+          "match_mode": "exact",
+          "event_ids": [
+            1937878
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:38814->100.86.108.4:5432",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|37182|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A6",
+          "description": "postgres(37182) fork 后端服务进程 postgres(45955)",
+          "match_mode": "exact",
+          "event_ids": [
+            1937905
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|37182|0",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45955|1791986454801322320",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A6",
+          "description": "postgres(45955) fork 子进程 45956 执行 COPY TO PROGRAM",
+          "match_mode": "exact",
+          "event_ids": [
+            1939190
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45955|1791986454801322320",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45956|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A6",
+          "description": "子进程 45956 exec 启动 /bin/sh(45956)",
+          "match_mode": "exact",
+          "event_ids": [
+            1939190
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45956|0",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45956|1791986454953873817",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A6",
+          "description": "/bin/sh(45956) fork 子进程 45957",
+          "match_mode": "exact",
+          "event_ids": [
+            1939326
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45956|1791986454953873817",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954478724",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A6",
+          "description": "子进程 45957 exec 启动 /usr/bin/bash(45957)",
+          "match_mode": "exact",
+          "event_ids": [
+            1939332
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954478724",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954529601",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S07",
+          "phase": "A6",
+          "description": "/usr/bin/bash(45957) fork 子进程 45960",
+          "match_mode": "exact",
+          "event_ids": [
+            1939727
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45957|1791986454954529601",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454955822103",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S08",
+          "phase": "A6",
+          "description": "子进程 45960 exec 启动 /bin/bash(45960) 运行解码后的 wipe.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            1939788
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454955822103",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454956026995",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A6",
+          "description": "/bin/bash(45960) fork 子进程 45984",
+          "match_mode": "exact",
+          "event_ids": [
+            1961332
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45960|1791986454956026995",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582685197",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S10",
+          "phase": "A6",
+          "description": "子进程 45984 exec 启动 /usr/bin/rm(45984)",
+          "match_mode": "exact",
+          "event_ids": [
+            1961365
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582685197",
+          "dst_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582865122",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A6",
+          "description": "rm(45984) 删除业务同步日志 /srv/bizapp/logs/bizapp-sync.log [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            1961450
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "unlink"
+          ],
+          "src_key": "7_DB_BruteForce_DataWipe|host|45984|1791986458582865122",
+          "dst_key": "/srv/bizapp/logs/bizapp-sync.log",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "已放开常驻 postgres(37182) 状态延续连通：主路径 P1 从 A3 弱口令命中登录(eid=1900010)经 postgres(37182) 直达 A6~A8 删除业务日志 POI(1961450)，消除物理断链；保留 A6 独立破坏连接为辅助路径。"
+}

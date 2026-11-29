@@ -1,0 +1,545 @@
+{
+  "format_version": 1,
+  "scenario": "8_FTP_WeakCreds_WebShell_Exfiltration",
+  "poi": {
+    "event_id": 12877421,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+    "dst_key": "100.86.108.4:48182->100.74.213.15:8888",
+    "why": "curl(15090) 将最后一块业务数据 records-2025-12.csv 发送至外部攻击机 8888 端口",
+    "syscall": "sendto"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_ftp_webshell_exfil",
+      "role": "primary",
+      "name": "FTP上传WebShell至反弹Shell与数据外传主链",
+      "description": "攻击者经 FTP 会话(40234->21)上传 cache.php，php-fpm8.1 读取执行并派生 setsid/bash 反弹 Shell，最终调用 curl(15090) 外传业务数据。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 3777164,
+      "entry_category": "ftp_webshell_upload",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A4",
+          "description": "vsftpd(14959) 接收攻击者 FTP 上传会话数据(40234->21)",
+          "match_mode": "exact",
+          "event_ids": [
+            3777164
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "100.74.213.15:40234->100.86.108.4:21",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14959|1792465908879594405",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A4",
+          "description": "vsftpd(14959) 写入 WebShell 文件 /srv/www/s8-site/uploads/cache.php",
+          "match_mode": "exact",
+          "event_ids": [
+            3777271
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14959|1792465908879594405",
+          "dst_key": "/srv/www/s8-site/uploads/cache.php",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A6",
+          "description": "php-fpm8.1(1147) 读取并解释执行 /srv/www/s8-site/uploads/cache.php",
+          "match_mode": "exact",
+          "event_ids": [
+            3779760
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/srv/www/s8-site/uploads/cache.php",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|1147|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A6",
+          "description": "php-fpm8.1(1147) fork 子进程 14962",
+          "match_mode": "exact",
+          "event_ids": [
+            3780029
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|1147|0",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A6",
+          "description": "子进程 14962 exec 启动 /bin/sh(14962)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780029
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|0",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|1792465909142052042",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A6",
+          "description": "/bin/sh(14962) fork 子进程 14963",
+          "match_mode": "exact",
+          "event_ids": [
+            3780143
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|1792465909142052042",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143131772",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A6",
+          "description": "子进程 14963 exec 启动 setsid(14963)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780180
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143131772",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143332713",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A6",
+          "description": "setsid(14963) exec 启动 /bin/bash(14963)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780336
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143332713",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909144366996",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A6",
+          "description": "/bin/bash(14963) 建立 4444 端口反弹交互 Shell",
+          "match_mode": "exact",
+          "event_ids": [
+            3780818
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909144366996",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909158351429",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A12",
+          "description": "/bin/bash(14963) fork 子进程 15090",
+          "match_mode": "exact",
+          "event_ids": [
+            12680787
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909158351429",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310610986879",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A12",
+          "description": "子进程 15090 exec 启动 curl(15090)",
+          "match_mode": "exact",
+          "event_ids": [
+            12680883
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310610986879",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S12",
+          "phase": "A12",
+          "description": "curl(15090) 将最后一块业务数据外传至攻击机 8888 端口 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            12877421
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "dst_key": "100.86.108.4:48182->100.74.213.15:8888",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_aux_http_trigger_revshell",
+      "role": "auxiliary",
+      "name": "HTTP触发WebShell反弹Shell中段切入链",
+      "description": "攻击者经 8080 端口发起 HTTP 请求(46636->8080)经 nginx/php-fpm 触发反弹 Shell 并外传末块业务数据。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 3779647,
+      "entry_category": "http_webshell_trigger",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A6",
+          "description": "攻击机经 8080 端口发起触发反弹 Shell 的 HTTP 连接(46636->8080)",
+          "match_mode": "exact",
+          "event_ids": [
+            3779647
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:46636->100.86.108.4:8080",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|4260|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A6",
+          "description": "nginx(4260) 将请求转发至 /run/php/php8.1-fpm.sock",
+          "match_mode": "exact",
+          "event_ids": [
+            3779680
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|4260|0",
+          "dst_key": "/run/php/php8.1-fpm.sock",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A6",
+          "description": "php-fpm8.1(1147) 从 php8.1-fpm.sock 读取请求",
+          "match_mode": "exact",
+          "event_ids": [
+            3779697
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/run/php/php8.1-fpm.sock",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|1147|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A6",
+          "description": "php-fpm8.1(1147) fork 子进程 14962",
+          "match_mode": "exact",
+          "event_ids": [
+            3780029
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|1147|0",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A6",
+          "description": "子进程 14962 exec 启动 /bin/sh(14962)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780029
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|0",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|1792465909142052042",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A6",
+          "description": "/bin/sh(14962) fork 子进程 14963",
+          "match_mode": "exact",
+          "event_ids": [
+            3780143
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14962|1792465909142052042",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143131772",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A6",
+          "description": "子进程 14963 exec 启动 setsid(14963)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780180
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143131772",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143332713",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A6",
+          "description": "setsid(14963) exec 启动 /bin/bash(14963)",
+          "match_mode": "exact",
+          "event_ids": [
+            3780336
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909143332713",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909144366996",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A6",
+          "description": "/bin/bash(14963) 建立 4444 端口反弹交互 Shell",
+          "match_mode": "exact",
+          "event_ids": [
+            3780818
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909144366996",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909158351429",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A12",
+          "description": "/bin/bash(14963) fork 子进程 15090",
+          "match_mode": "exact",
+          "event_ids": [
+            12680787
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|14963|1792465909158351429",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310610986879",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A12",
+          "description": "子进程 15090 exec 启动 curl(15090)",
+          "match_mode": "exact",
+          "event_ids": [
+            12680883
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310610986879",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S12",
+          "phase": "A12",
+          "description": "curl(15090) 将最后一块业务数据外传至攻击机 8888 端口 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            12877421
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "dst_key": "100.86.108.4:48182->100.74.213.15:8888",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P3_aux_last_csv_file",
+      "role": "auxiliary",
+      "name": "末块业务CSV文件读取外传数据来源链",
+      "description": "curl(15090) 读取末块敏感业务数据文件 /srv/business/s8-records/records-2025-12.csv 并外传至 8888 端口。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 12682668,
+      "entry_category": "sensitive_file_exfil_source",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A12",
+          "description": "curl(15090) 读取末块业务文件 /srv/business/s8-records/records-2025-12.csv",
+          "match_mode": "exact",
+          "event_ids": [
+            12682668
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/srv/business/s8-records/records-2025-12.csv",
+          "dst_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A12",
+          "description": "curl(15090) 将最后一块业务数据外传至攻击机 8888 端口 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            12877421
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "8_FTP_WeakCreds_WebShell_Exfiltration|host|15090|1792467310611410591",
+          "dst_key": "100.86.108.4:48182->100.74.213.15:8888",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "保留 poi=12877421；排除 A1/A3 经由常驻 vsftpd(4278) 和 A5 经由常驻 nginx/php-fpm 拼接的伪捷径。"
+}

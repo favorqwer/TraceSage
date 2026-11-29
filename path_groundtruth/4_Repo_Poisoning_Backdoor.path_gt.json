@@ -1,0 +1,564 @@
+{
+  "format_version": 1,
+  "scenario": "4_Repo_Poisoning_Backdoor",
+  "poi": {
+    "event_id": 3778434,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+    "dst_key": "100.74.213.15:53648->100.86.108.4:22",
+    "why": "攻击者等待 5 分钟后发起独立 SSH 登录验证定时器持久化与后门账号存活，sshd(30680) 回传状态",
+    "syscall": "write"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_repo_net",
+      "role": "primary",
+      "name": "投毒软件源下载至后门公钥登录验证主链",
+      "description": "apt http 进程从投毒软件源 100.116.135.31:80 下载恶意 deb 包，dpkg 执行 postinst 植入 svc-backup 公钥，随后 sshd(30620/30680) 认证并回传持久化状态。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 636194,
+      "entry_category": "poisoned_repo_download",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A1",
+          "description": "apt/methods/http(29879) 从投毒软件源 100.116.135.31:80 接收恶意 deb 包",
+          "match_mode": "exact",
+          "event_ids": [
+            636194
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "100.86.108.4:42784->100.116.135.31:80",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29879|1791644616967658671",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A1",
+          "description": "apt/methods/http(29879) 写入缓存包 internal-tools_2.0.0_amd64.deb",
+          "match_mode": "exact",
+          "event_ids": [
+            636225
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29879|1791644616967658671",
+          "dst_key": "/var/cache/apt/archives/partial/internal-tools_2.0.0_amd64.deb",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A1",
+          "description": "apt-get(29874) 重命名就绪恶意安装包 internal-tools_2.0.0_amd64.deb",
+          "match_mode": "exact",
+          "event_ids": [
+            636343
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "rename"
+          ],
+          "src_key": "/var/cache/apt/archives/partial/internal-tools_2.0.0_amd64.deb",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536492473",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S04",
+          "phase": "A2",
+          "description": "apt-get(29874) fork 子进程 29890",
+          "match_mode": "exact",
+          "event_ids": [
+            667518
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536492473",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617271463094",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A2",
+          "description": "子进程 29890 exec 启动 dpkg(29890)",
+          "match_mode": "exact",
+          "event_ids": [
+            668137
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617271463094",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617272372027",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A2",
+          "description": "dpkg(29890) 释放恶意安装后脚本 /var/lib/dpkg/info/internal-tools.postinst",
+          "match_mode": "exact",
+          "event_ids": [
+            703478
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "rename"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617272372027",
+          "dst_key": "/var/lib/dpkg/info/internal-tools.postinst",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A2",
+          "description": "执行恶意安装后脚本 internal-tools.postinst(29901)",
+          "match_mode": "exact",
+          "event_ids": [
+            705788
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "/var/lib/dpkg/info/internal-tools.postinst",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29901|1791644617432247127",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A4",
+          "description": "postinst(29901) 创建并植入攻击者公钥 /home/svc-backup/.ssh/authorized_keys",
+          "match_mode": "exact",
+          "event_ids": [
+            722962
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29901|1791644617432247127",
+          "dst_key": "/home/svc-backup/.ssh/authorized_keys",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A10",
+          "description": "sshd(30620) 读取 /home/svc-backup/.ssh/authorized_keys 完成公钥认证",
+          "match_mode": "exact",
+          "event_ids": [
+            3527101
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/home/svc-backup/.ssh/authorized_keys",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S10",
+          "phase": "A10",
+          "description": "sshd(30620) fork 会话进程 sshd(30680)",
+          "match_mode": "exact",
+          "event_ids": [
+            3688368
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A10",
+          "description": "sshd(30680) 向攻击机回传持久化单元存活状态 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            3778434
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "dst_key": "100.74.213.15:53648->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_primary_systemd_trigger",
+      "role": "primary",
+      "name": "定时维护任务触发更新至后门验证主链",
+      "description": "systemd 触发 internal-repo-update.sh 调用 apt-get 安装投毒包，植入后门公钥并由 sshd 认证回传状态。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 357707,
+      "entry_category": "scheduled_update_trigger",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A1",
+          "description": "systemd(29735) 执行内部源更新脚本 internal-repo-update.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            357707
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29735|1791644611399415428",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29735|1791644611406798761",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A1",
+          "description": "internal-repo-update.sh(29735) fork 子进程 29874",
+          "match_mode": "exact",
+          "event_ids": [
+            623211
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29735|1791644611406798761",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536163762",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A1",
+          "description": "子进程 29874 exec 启动 apt-get(29874)",
+          "match_mode": "exact",
+          "event_ids": [
+            623351
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536163762",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536492473",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A2",
+          "description": "apt-get(29874) fork 子进程 29890",
+          "match_mode": "exact",
+          "event_ids": [
+            667518
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29874|1791644616536492473",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617271463094",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A2",
+          "description": "子进程 29890 exec 启动 dpkg(29890)",
+          "match_mode": "exact",
+          "event_ids": [
+            668137
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617271463094",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617272372027",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A2",
+          "description": "dpkg(29890) 释放恶意安装后脚本 /var/lib/dpkg/info/internal-tools.postinst",
+          "match_mode": "exact",
+          "event_ids": [
+            703478
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "rename"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29890|1791644617272372027",
+          "dst_key": "/var/lib/dpkg/info/internal-tools.postinst",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A2",
+          "description": "执行恶意安装后脚本 internal-tools.postinst(29901)",
+          "match_mode": "exact",
+          "event_ids": [
+            705788
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "/var/lib/dpkg/info/internal-tools.postinst",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|29901|1791644617432247127",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A4",
+          "description": "postinst(29901) 创建并植入攻击者公钥 /home/svc-backup/.ssh/authorized_keys",
+          "match_mode": "exact",
+          "event_ids": [
+            722962
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|29901|1791644617432247127",
+          "dst_key": "/home/svc-backup/.ssh/authorized_keys",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A10",
+          "description": "sshd(30620) 读取 /home/svc-backup/.ssh/authorized_keys 完成公钥认证",
+          "match_mode": "exact",
+          "event_ids": [
+            3527101
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/home/svc-backup/.ssh/authorized_keys",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S10",
+          "phase": "A10",
+          "description": "sshd(30620) fork 会话进程 sshd(30680)",
+          "match_mode": "exact",
+          "event_ids": [
+            3688368
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A10",
+          "description": "sshd(30680) 向攻击机回传持久化单元存活状态 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            3778434
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "dst_key": "100.74.213.15:53648->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P3_aux_ssh_verify",
+      "role": "auxiliary",
+      "name": "攻击者第三次独立SSH登录中段切入链",
+      "description": "攻击者经 22 端口发起第三次独立 SSH 登录(53648->22)验证持久化存活状态。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 3521291,
+      "entry_category": "backdoor_ssh_login",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A10",
+          "description": "攻击者经 22 端口连接 sshd(985) 发起持久化验证登录",
+          "match_mode": "exact",
+          "event_ids": [
+            3521291
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:53648->100.86.108.4:22",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|985|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A10",
+          "description": "sshd(985) fork 认证子进程 sshd(30620)",
+          "match_mode": "exact",
+          "event_ids": [
+            3521311
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|985|0",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005955369465",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A10",
+          "description": "sshd(30620) exec 重载 sshd",
+          "match_mode": "exact",
+          "event_ids": [
+            3521405
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005955369465",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A10",
+          "description": "sshd(30620) fork 会话进程 sshd(30680)",
+          "match_mode": "exact",
+          "event_ids": [
+            3688368
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30620|1791645005956324302",
+          "dst_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A10",
+          "description": "sshd(30680) 向攻击机回传持久化单元存活状态 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            3778434
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "4_Repo_Poisoning_Backdoor|host|30680|1791645006357527535",
+          "dst_key": "100.74.213.15:53648->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "保留当前 poi=3778434；排除 A7(42926->22) 与 A8(46666->22) 经由常驻进程 sshd(985) 跳至 A10 的伪捷径。"
+}

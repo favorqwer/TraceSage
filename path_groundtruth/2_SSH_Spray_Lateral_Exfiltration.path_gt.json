@@ -1,0 +1,1187 @@
+{
+  "format_version": 1,
+  "scenario": "2_SSH_Spray_Lateral_Exfiltration",
+  "poi": {
+    "event_id": 5289022,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+    "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+    "why": "受害机 sshd(32472) 将压缩后的 326MB 核心业务数据流发往内网受控主机 100.116.135.31",
+    "syscall": "write"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_a3_sshd_pipe_dataflow",
+      "role": "primary",
+      "name": "A3弱口令登录经sshd(985)衔接A8管道流式外传主链",
+      "description": "攻击机 100.74.213.15 在 A3 命中 SSH 弱口令进入常驻 sshd(985)，经 sshd(985) 状态延续衔接 A8 派生 sshd(32472) 并经 tar/gzip 管道流式外传 326MB 业务数据至 POI 5289022。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4461692,
+      "entry_category": "ssh_weakcreds_login",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A3",
+          "description": "外部攻击机弱口令命中后经 52516->22 建立交互 SSH 会话并进入常驻 sshd(985)",
+          "match_mode": "exact",
+          "event_ids": [
+            4461692
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:52516->100.86.108.4:22",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A8",
+          "description": "sshd(985) fork 认证子进程 sshd(32435)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660238
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A8",
+          "description": "sshd(32435) exec 重载 sshd",
+          "match_mode": "exact",
+          "event_ids": [
+            4660354
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A8",
+          "description": "sshd(32435) fork 用户会话进程 sshd(32472)",
+          "match_mode": "exact",
+          "event_ids": [
+            4706272
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A8",
+          "description": "sshd(32472) fork 子进程 32473",
+          "match_mode": "exact",
+          "event_ids": [
+            4741735
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A8",
+          "description": "子进程 32473 exec 启动 /bin/bash(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4742783
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A8",
+          "description": "/bin/bash(32473) exec 启动 /usr/bin/tar(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4744258
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": "tar(32473) 将打包数据写入匿名管道 pipe:[223938]",
+          "match_mode": "exact",
+          "event_ids": [
+            4745759
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "dst_key": "pipe:[223938]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "gzip(32475) 从匿名管道 pipe:[223938] 读取待压缩数据",
+          "match_mode": "exact",
+          "event_ids": [
+            4746483
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[223938]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "gzip(32475) 将压缩数据流写入 pipe:[224939]",
+          "match_mode": "exact",
+          "event_ids": [
+            4761653
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "dst_key": "pipe:[224939]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "sshd(32472) 从 pipe:[224939] 读取压缩数据流",
+          "match_mode": "exact",
+          "event_ids": [
+            4761672
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[224939]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S12",
+          "phase": "A8",
+          "description": "sshd(32472) 将压缩后的业务数据流外传至内网主机 100.116.135.31 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5289022
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_primary_a3_sshd_proc_spawn",
+      "role": "primary",
+      "name": "A3弱口令登录经sshd(985)衔接A8进程派生主链",
+      "description": "攻击机 100.74.213.15 在 A3 命中 SSH 弱口令进入常驻 sshd(985)，经 sshd(985) 状态延续衔接 A8 进程派生链并完成数据外传至 POI 5289022。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4461692,
+      "entry_category": "ssh_weakcreds_login",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A3",
+          "description": "外部攻击机弱口令命中后经 52516->22 建立交互 SSH 会话并进入常驻 sshd(985)",
+          "match_mode": "exact",
+          "event_ids": [
+            4461692
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:52516->100.86.108.4:22",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A8",
+          "description": "sshd(985) fork 认证子进程 sshd(32435)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660238
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A8",
+          "description": "sshd(32435) exec 重载 sshd",
+          "match_mode": "exact",
+          "event_ids": [
+            4660354
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A8",
+          "description": "sshd(32435) fork 用户会话进程 sshd(32472)",
+          "match_mode": "exact",
+          "event_ids": [
+            4706272
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A8",
+          "description": "sshd(32472) fork 子进程 32473",
+          "match_mode": "exact",
+          "event_ids": [
+            4741735
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A8",
+          "description": "子进程 32473 exec 启动 /bin/bash(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4742783
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A8",
+          "description": "/bin/bash(32473) exec 启动 /usr/bin/tar(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4744258
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": "tar(32473) fork 子进程 32474",
+          "match_mode": "exact",
+          "event_ids": [
+            4745278
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659682725",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "子进程 32474 exec 启动 /bin/sh(32474)",
+          "match_mode": "exact",
+          "event_ids": [
+            4745395
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659682725",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659855476",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "/bin/sh(32474) fork 子进程 32475",
+          "match_mode": "exact",
+          "event_ids": [
+            4745938
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659855476",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660334614",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "子进程 32475 exec 启动 /usr/bin/gzip(32475)",
+          "match_mode": "exact",
+          "event_ids": [
+            4745998
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660334614",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S12",
+          "phase": "A8",
+          "description": "gzip(32475) 将压缩数据流写入 pipe:[224939]",
+          "match_mode": "exact",
+          "event_ids": [
+            4761653
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "dst_key": "pipe:[224939]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S13",
+          "phase": "A8",
+          "description": "sshd(32472) 从 pipe:[224939] 读取压缩数据流",
+          "match_mode": "exact",
+          "event_ids": [
+            4761672
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[224939]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S14",
+          "phase": "A8",
+          "description": "sshd(32472) 将压缩后的业务数据流外传至内网主机 100.116.135.31 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5289022
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P3_aux_a8_lateral_pipe_dataflow",
+      "role": "auxiliary",
+      "name": "内网回连经tar与gzip管道流式外传主链",
+      "description": "内网受控主机 100.116.135.31 经 SSH 回连受害机，触发 tar 打包 /srv/business 业务数据并经 pipe:[223938] -> gzip -> pipe:[224939] -> sshd 外传。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4660227,
+      "entry_category": "lateral_ssh_pull",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A8",
+          "description": "内网主机 100.116.135.31 发起 SSH 连接连入受害机 sshd(985)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660227
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.116.135.31:45794->100.86.108.4:22",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A8",
+          "description": "sshd(985) fork 认证子进程 sshd(32435)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660238
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A8",
+          "description": "sshd(32435) exec 重载 sshd",
+          "match_mode": "exact",
+          "event_ids": [
+            4660354
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A8",
+          "description": "sshd(32435) fork 用户会话进程 sshd(32472)",
+          "match_mode": "exact",
+          "event_ids": [
+            4706272
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A8",
+          "description": "sshd(32472) fork 子进程 32473",
+          "match_mode": "exact",
+          "event_ids": [
+            4741735
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A8",
+          "description": "子进程 32473 exec 启动 /bin/bash(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4742783
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A8",
+          "description": "/bin/bash(32473) exec 启动 /usr/bin/tar(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4744258
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": "tar(32473) 将打包数据写入匿名管道 pipe:[223938]",
+          "match_mode": "exact",
+          "event_ids": [
+            4745759
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "dst_key": "pipe:[223938]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "gzip(32475) 从匿名管道 pipe:[223938] 读取待压缩数据",
+          "match_mode": "exact",
+          "event_ids": [
+            4746483
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[223938]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "gzip(32475) 将压缩数据流写入 pipe:[224939]",
+          "match_mode": "exact",
+          "event_ids": [
+            4761653
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "dst_key": "pipe:[224939]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "sshd(32472) 从 pipe:[224939] 读取压缩数据流",
+          "match_mode": "exact",
+          "event_ids": [
+            4761672
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[224939]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S12",
+          "phase": "A8",
+          "description": "sshd(32472) 将压缩后的业务数据流外传至内网主机 100.116.135.31 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5289022
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P4_aux_a8_lateral_proc_spawn",
+      "role": "auxiliary",
+      "name": "内网回连经tar派生sh与gzip控制流主链",
+      "description": "内网受控主机 100.116.135.31 经 SSH 回连受害机，tar(32473) 派生 sh(32474) -> gzip(32475) 后经 pipe:[224939] -> sshd 外传。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4660227,
+      "entry_category": "lateral_ssh_pull",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A8",
+          "description": "内网主机 100.116.135.31 发起 SSH 连接连入受害机 sshd(985)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660227
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.116.135.31:45794->100.86.108.4:22",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A8",
+          "description": "sshd(985) fork 认证子进程 sshd(32435)",
+          "match_mode": "exact",
+          "event_ids": [
+            4660238
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|985|0",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A8",
+          "description": "sshd(32435) exec 重载 sshd",
+          "match_mode": "exact",
+          "event_ids": [
+            4660354
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051464316998",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A8",
+          "description": "sshd(32435) fork 用户会话进程 sshd(32472)",
+          "match_mode": "exact",
+          "event_ids": [
+            4706272
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32435|1791633051465026287",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A8",
+          "description": "sshd(32472) fork 子进程 32473",
+          "match_mode": "exact",
+          "event_ids": [
+            4741735
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A8",
+          "description": "子进程 32473 exec 启动 /bin/bash(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4742783
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051655826915",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A8",
+          "description": "/bin/bash(32473) exec 启动 /usr/bin/tar(32473)",
+          "match_mode": "exact",
+          "event_ids": [
+            4744258
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051657102199",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": "tar(32473) fork 子进程 32474",
+          "match_mode": "exact",
+          "event_ids": [
+            4745278
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659682725",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "子进程 32474 exec 启动 /bin/sh(32474)",
+          "match_mode": "exact",
+          "event_ids": [
+            4745395
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659682725",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659855476",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "/bin/sh(32474) fork 子进程 32475",
+          "match_mode": "exact",
+          "event_ids": [
+            4745938
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32474|1791633051659855476",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660334614",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "子进程 32475 exec 启动 /usr/bin/gzip(32475)",
+          "match_mode": "exact",
+          "event_ids": [
+            4745998
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660334614",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S12",
+          "phase": "A8",
+          "description": "gzip(32475) 将压缩数据流写入 pipe:[224939]",
+          "match_mode": "exact",
+          "event_ids": [
+            4761653
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "dst_key": "pipe:[224939]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S13",
+          "phase": "A8",
+          "description": "sshd(32472) 从 pipe:[224939] 读取压缩数据流",
+          "match_mode": "exact",
+          "event_ids": [
+            4761672
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[224939]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S14",
+          "phase": "A8",
+          "description": "sshd(32472) 将压缩后的业务数据流外传至内网主机 100.116.135.31 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5289022
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P5_aux_business_files_possible",
+      "role": "auxiliary",
+      "name": "批量读取/srv/business业务文件经管道压缩外传链(规则匹配)",
+      "description": "tar(32473) 批量读取 /srv/business/ 下 202 个业务文件（共 33458 条读事件，此处用 possible 规则收口为 1 步），随后经 pipe:[223938] -> gzip -> pipe:[224939] -> sshd 外传。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4745741,
+      "entry_category": "bulk_sensitive_file_read",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A9",
+          "description": "tar(32473) 批量读取 /srv/business/ 目录下的核心业务数据文件（possible 规则匹配）",
+          "match_mode": "possible",
+          "event_ids": [],
+          "rel_full": "",
+          "actions": [],
+          "src_key": "",
+          "dst_key": "",
+          "possible_rule": {
+            "rel_full": "FileToProcess",
+            "actions": [
+              "read"
+            ],
+            "src_key_prefixes": [
+              "/srv/business/"
+            ],
+            "src_exepaths": [],
+            "dst_key_prefixes": [
+              "2_SSH_Spray_Lateral_Exfiltration|host|32473|"
+            ],
+            "dst_key_suffixes": [],
+            "start_ns_min": 1791633051660189065,
+            "start_ns_max": 1791633057953911702,
+            "matched_event_ids": [
+              4745741
+            ]
+          },
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A8",
+          "description": "tar(32473) 将打包数据写入匿名管道 pipe:[223938]",
+          "match_mode": "exact",
+          "event_ids": [
+            4745759
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32473|1791633051658580442",
+          "dst_key": "pipe:[223938]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A8",
+          "description": "gzip(32475) 从匿名管道 pipe:[223938] 读取待压缩数据",
+          "match_mode": "exact",
+          "event_ids": [
+            4746483
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[223938]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S04",
+          "phase": "A8",
+          "description": "gzip(32475) 将压缩数据流写入 pipe:[224939]",
+          "match_mode": "exact",
+          "event_ids": [
+            4761653
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32475|1791633051660383829",
+          "dst_key": "pipe:[224939]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S05",
+          "phase": "A8",
+          "description": "sshd(32472) 从 pipe:[224939] 读取压缩数据流",
+          "match_mode": "exact",
+          "event_ids": [
+            4761672
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[224939]",
+          "dst_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A8",
+          "description": "sshd(32472) 将压缩后的业务数据流外传至内网主机 100.116.135.31 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5289022
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "2_SSH_Spray_Lateral_Exfiltration|host|32472|1791633051608006584",
+          "dst_key": "100.116.135.31:45794->100.86.108.4:22",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "已放开常驻 sshd(985) 状态延续连通：主路径 P1/P2 从 A3 外部弱口令登录(eid=4461692)起经 sshd(985) 直达 A8~A10 外传 POI(5289022)，消除物理断链；保留 A8 内网回连与 A9 批量读取为辅助路径。"
+}

@@ -1,0 +1,150 @@
+{
+  "format_version": 1,
+  "scenario": "6_Web_SQLi_Data_Exfiltration",
+  "poi": {
+    "event_id": 5132328,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "6_Web_SQLi_Data_Exfiltration|host|41948|0",
+    "dst_key": "100.74.213.15:40316->100.86.108.4:80",
+    "why": "攻击者完成管理员后台漫游巡检后发起最终会话复核，apache2(41948) 回送控制面板响应",
+    "syscall": "write"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_sqli_mysqld_admin_poi",
+      "role": "primary",
+      "name": "A2 SQL注入经apache2与mysqld.sock衔接A4后台巡检主链",
+      "description": "攻击机 100.74.213.15 在 A2 经 44318->80 访问 apache2(41945) 触发 SQL 注入查询 /var/run/mysqld/mysqld.sock，经共享数据库套接字衔接 apache2(41948) 完成 A4 后台巡检响应(POI 5132328)。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 486625,
+      "entry_category": "web_sqli_http",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A2",
+          "description": "apache2(41945) 接收攻击机 44318->80 的 Joomla SQL 注入请求",
+          "match_mode": "exact",
+          "event_ids": [
+            486625
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:44318->100.86.108.4:80",
+          "dst_key": "6_Web_SQLi_Data_Exfiltration|host|41945|0",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A2",
+          "description": "apache2(41945) 向 /var/run/mysqld/mysqld.sock 发送 SQL 注入查询",
+          "match_mode": "exact",
+          "event_ids": [
+            527236
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "send"
+          ],
+          "src_key": "6_Web_SQLi_Data_Exfiltration|host|41945|0",
+          "dst_key": "/var/run/mysqld/mysqld.sock",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A3",
+          "description": "apache2(41948) 经 /var/run/mysqld/mysqld.sock 接收数据库查询响应并承接后续管理员会话",
+          "match_mode": "exact",
+          "event_ids": [
+            538418
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "/var/run/mysqld/mysqld.sock",
+          "dst_key": "6_Web_SQLi_Data_Exfiltration|host|41948|0",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A4",
+          "description": "apache2(41948) 经 40316->80 回送管理员控制面板响应（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            5132328
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "6_Web_SQLi_Data_Exfiltration|host|41948|0",
+          "dst_key": "100.74.213.15:40316->100.86.108.4:80",
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_aux_admin_session",
+      "role": "auxiliary",
+      "name": "管理员后台最终会话复核主链",
+      "description": "攻击者通过已登录的管理员后台 HTTP 连接(40316->80)访问控制面板，apache2(41948) 回送响应报文。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4555902,
+      "entry_category": "web_admin_session",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A4",
+          "description": "攻击机经 80 端口建立最终后台巡检连接(40316->80)",
+          "match_mode": "exact",
+          "event_ids": [
+            4555902
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "accept"
+          ],
+          "src_key": "100.74.213.15:40316->100.86.108.4:80",
+          "dst_key": "6_Web_SQLi_Data_Exfiltration|host|41948|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A4",
+          "description": "apache2(41948) 回送管理员控制面板响应报文 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            5132328
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "6_Web_SQLi_Data_Exfiltration|host|41948|0",
+          "dst_key": "100.74.213.15:40316->100.86.108.4:80",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "已放开常驻 apache2 与 /var/run/mysqld/mysqld.sock 连通：主路径 P1 从 A2 SQL 注入(eid=486625)经 mysqld.sock 直达 A4 管理员后台响应 POI(5132328)，消除物理断链；保留 A4 独立后台会话为辅助路径。"
+}

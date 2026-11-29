@@ -1,0 +1,404 @@
+{
+  "format_version": 1,
+  "scenario": "9_Site_Defacement",
+  "poi": {
+    "event_id": 22520102,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "9_Site_Defacement|host|5691|0",
+    "dst_key": "192.168.122.128:50418->192.168.122.129:8081",
+    "why": "nginx(5691) 通过 sendfile 向攻击机 192.168.122.128:50418 返回被篡改后的 /srv/progql-web/current/index.html（331 字节）",
+    "syscall": "sendfile"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_scp_deface_dataflow",
+      "role": "primary",
+      "name": "SCP投递替换包跨会话解压覆盖首页主链",
+      "description": "攻击机 192.168.122.128:47550 经 SSH/SCP 会话将 deface_release.tar.gz 投递至 /home/labweb/incoming/，后续部署会话由 gzip/tar 解包至 releases 并由 cp 覆盖 /srv/progql-web/current/index.html，最终 nginx 向攻击机返回被篡改首页。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 4245707,
+      "entry_category": "external_network",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A2",
+          "description": "sshd(7043) 接收外部 SCP 会话连接 47550->22 数据",
+          "match_mode": "exact",
+          "event_ids": [
+            4245707
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "192.168.122.128:47550->192.168.122.129:22",
+          "dst_key": "9_Site_Defacement|host|7043|1780233066963474457",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A2",
+          "description": "sshd(7043) 向匿名管道 pipe:[78870] 写入 SCP 载荷流",
+          "match_mode": "exact",
+          "event_ids": [
+            4269323
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "9_Site_Defacement|host|7043|1780233066963474457",
+          "dst_key": "pipe:[78870]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A2",
+          "description": "sftp-server(7046) 从 pipe:[78870] 读取 SCP 载荷流",
+          "match_mode": "exact",
+          "event_ids": [
+            4272337
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[78870]",
+          "dst_key": "9_Site_Defacement|host|7046|1780233067015256563",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S04",
+          "phase": "A2",
+          "description": "sftp-server(7046) 将替换包写入 /home/labweb/incoming/deface_release.tar.gz",
+          "match_mode": "exact",
+          "event_ids": [
+            4273981
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "9_Site_Defacement|host|7046|1780233067015256563",
+          "dst_key": "/home/labweb/incoming/deface_release.tar.gz",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S05",
+          "phase": "A6",
+          "description": "gzip(8634) 读取压缩替换包 /home/labweb/incoming/deface_release.tar.gz",
+          "match_mode": "exact",
+          "event_ids": [
+            9133163
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/home/labweb/incoming/deface_release.tar.gz",
+          "dst_key": "9_Site_Defacement|host|8634|1780233447296728766",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A6",
+          "description": "gzip(8634) 解压完成后退出并向父进程 tar(8633) 返回控制流",
+          "match_mode": "exact",
+          "event_ids": [
+            9133333
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exit"
+          ],
+          "src_key": "9_Site_Defacement|host|8634|1780233447296728766",
+          "dst_key": "9_Site_Defacement|host|8633|1780233447295626695",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S07",
+          "phase": "A6",
+          "description": "tar(8633) 解包写入新版本首页 /srv/progql-web/releases/release_20260531-211727/index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            9133614
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "9_Site_Defacement|host|8633|1780233447295626695",
+          "dst_key": "/srv/progql-web/releases/release_20260531-211727/index.html",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A7",
+          "description": "cp(8635) 读取新版本 releases/.../index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            9134338
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/srv/progql-web/releases/release_20260531-211727/index.html",
+          "dst_key": "9_Site_Defacement|host|8635|1780233447298132443",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A7",
+          "description": "cp(8635) 覆盖线上站点首页 /srv/progql-web/current/index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            9134340
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "9_Site_Defacement|host|8635|1780233447298132443",
+          "dst_key": "/srv/progql-web/current/index.html",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A9",
+          "description": "nginx(5691) 读取被篡改后的 /srv/progql-web/current/index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            22520102
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/srv/progql-web/current/index.html",
+          "dst_key": "9_Site_Defacement|host|5691|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S11",
+          "phase": "A9",
+          "description": "nginx(5691) 通过 sendfile 向 192.168.122.128:50418 返回被篡改首页（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            22520102
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "9_Site_Defacement|host|5691|0",
+          "dst_key": "192.168.122.128:50418->192.168.122.129:8081",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_aux_ssh_deploy_controlflow",
+      "role": "auxiliary",
+      "name": "SSH远程命令执行cp覆盖站点首页控制流辅助链",
+      "description": "攻击机 192.168.122.128:48008 登录 SSH 会话进入 sshd(8625)，派生 bash(8626) 并调用 cp(8635) 覆盖 /srv/progql-web/current/index.html，最终 nginx 向攻击机返回被篡改首页。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 9121969,
+      "entry_category": "external_network",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A4",
+          "description": "sshd(8625) 接收外部部署会话 48008->22 远程命令载荷",
+          "match_mode": "exact",
+          "event_ids": [
+            9121969
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "192.168.122.128:48008->192.168.122.129:22",
+          "dst_key": "9_Site_Defacement|host|8625|1780233447237404378",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A4",
+          "description": "sshd(8625) fork 子进程 8626",
+          "match_mode": "exact",
+          "event_ids": [
+            9122058
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "9_Site_Defacement|host|8625|1780233447237404378",
+          "dst_key": "9_Site_Defacement|host|8626|1780233447282616757",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S03",
+          "phase": "A4",
+          "description": "子进程 8626 exec 启动 /bin/bash(8626) 执行部署脚本",
+          "match_mode": "exact",
+          "event_ids": [
+            9122957
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "9_Site_Defacement|host|8626|1780233447282616757",
+          "dst_key": "9_Site_Defacement|host|8626|1780233447283673692",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S04",
+          "phase": "A7",
+          "description": "bash(8626) fork 子进程 8635 准备覆盖站点文件",
+          "match_mode": "exact",
+          "event_ids": [
+            9133876
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "9_Site_Defacement|host|8626|1780233447283673692",
+          "dst_key": "9_Site_Defacement|host|8635|1780233447297978998",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A7",
+          "description": "子进程 8635 exec 启动 /usr/bin/cp(8635)",
+          "match_mode": "exact",
+          "event_ids": [
+            9133974
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "9_Site_Defacement|host|8635|1780233447297978998",
+          "dst_key": "9_Site_Defacement|host|8635|1780233447298132443",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S06",
+          "phase": "A7",
+          "description": "cp(8635) 覆盖线上站点首页 /srv/progql-web/current/index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            9134340
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "9_Site_Defacement|host|8635|1780233447298132443",
+          "dst_key": "/srv/progql-web/current/index.html",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S07",
+          "phase": "A9",
+          "description": "nginx(5691) 读取被篡改后的 /srv/progql-web/current/index.html",
+          "match_mode": "exact",
+          "event_ids": [
+            22520102
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/srv/progql-web/current/index.html",
+          "dst_key": "9_Site_Defacement|host|5691|0",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A9",
+          "description": "nginx(5691) 通过 sendfile 向 192.168.122.128:50418 返回被篡改首页（POI）",
+          "match_mode": "exact",
+          "event_ids": [
+            22520102
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "9_Site_Defacement|host|5691|0",
+          "dst_key": "192.168.122.128:50418->192.168.122.129:8081",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "excluded_branches": [
+    "P3 远端 sha256sum 校验与 P5 篡改前备份归档（site-before-*.tar.gz / current_before_*）以及 P8 部署日志/COMPROMISED_MARKER.txt 不在流向 current/index.html 响应 POI 的直接因果链上，归为子图旁支。"
+  ],
+  "notes": "新场景 9（9_Site_Defacement），替代原容器逃逸场景；POI 为阶段 4 nginx 返回篡改首页（eid=22520102），同时连通跨会话 SCP 投递数据流与 SSH 控制流。",
+  "reviewed_by_human": true
+}

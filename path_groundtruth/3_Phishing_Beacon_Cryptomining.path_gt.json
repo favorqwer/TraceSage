@@ -1,0 +1,496 @@
+{
+  "format_version": 1,
+  "scenario": "3_Phishing_Beacon_Cryptomining",
+  "poi": {
+    "event_id": 13411281,
+    "rel_full": "ProcessToNetwork",
+    "action": "send",
+    "src_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751844274206",
+    "dst_key": "100.86.108.4:59062->100.84.151.2:8080",
+    "why": "curl(33033) 将收集的主机敏感信息归档包 collected.tar.gz 外传至 C2 服务端 100.84.151.2:8080",
+    "syscall": "sendto"
+  },
+  "physical_breaks": [],
+  "true_paths": [
+    {
+      "path_id": "P1_primary_phishing_exec",
+      "role": "primary",
+      "name": "终端钓鱼命令执行至敏感归档外传主链",
+      "description": "受害者终端 bash(30849) 执行 curl 拉取安装脚本经管道部署常驻体 .agent.sh，随后执行任务三并由 curl(33033) 外传 collected.tar.gz。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 851214,
+      "entry_category": "phishing_command_exec",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A1",
+          "description": "受害者终端 bash(30849) 执行 curl(30849) 拉取第一阶段脚本",
+          "match_mode": "exact",
+          "event_ids": [
+            851214
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30849|1791642084824494185",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30849|1791642084825179746",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A1",
+          "description": "curl(30849) 将下载的安装脚本写入管道 pipe:[214042]",
+          "match_mode": "exact",
+          "event_ids": [
+            853298
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30849|1791642084825179746",
+          "dst_key": "pipe:[214042]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A1",
+          "description": "bash(30850) 从 pipe:[214042] 读取并执行安装脚本",
+          "match_mode": "exact",
+          "event_ids": [
+            853479
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[214042]",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30850|1791642084825182762",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S04",
+          "phase": "A2",
+          "description": "bash(30850) fork 子进程 30853",
+          "match_mode": "exact",
+          "event_ids": [
+            860031
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30850|1791642084825182762",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718306962",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A2",
+          "description": "子进程 30853 exec 启动 chmod(30853)",
+          "match_mode": "exact",
+          "event_ids": [
+            860065
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718306962",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718525139",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A2",
+          "description": "chmod(30853) 赋予 .agent.sh 可执行权限",
+          "match_mode": "exact",
+          "event_ids": [
+            860149
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "chmod"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718525139",
+          "dst_key": "/home/ubuntu/.local/share/.syslog-helper/.agent.sh",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S07",
+          "phase": "A2",
+          "description": "启动常驻植入体 .agent.sh(30854)",
+          "match_mode": "exact",
+          "event_ids": [
+            860773
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "/home/ubuntu/.local/share/.syslog-helper/.agent.sh",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30854|1791642085721036301",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": ".agent.sh(30854) 创建任务三脚本 tasking/t_1791642751.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            13405682
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30854|1791642085721036301",
+          "dst_key": "/home/ubuntu/.local/share/.syslog-helper/tasking/t_1791642751.sh",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "bash(33020) 读取并执行任务三脚本 tasking/t_1791642751.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            13406429
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/home/ubuntu/.local/share/.syslog-helper/tasking/t_1791642751.sh",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33020|1791642751824152795",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "bash(33020) fork 子进程 33033",
+          "match_mode": "exact",
+          "event_ids": [
+            13409985
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33020|1791642751824152795",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751843942401",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "子进程 33033 exec 启动 curl(33033)",
+          "match_mode": "exact",
+          "event_ids": [
+            13410091
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751843942401",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751844274206",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S12",
+          "phase": "A9",
+          "description": "curl(33033) 将 collected.tar.gz 外传至 C2 100.84.151.2:8080 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            13411281
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751844274206",
+          "dst_key": "100.86.108.4:59062->100.84.151.2:8080",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    },
+    {
+      "path_id": "P2_primary_net_payload",
+      "role": "primary",
+      "name": "攻击机载荷下载至敏感归档外传主链",
+      "description": "curl(30849) 从攻击机 100.74.213.15:80 接收 install.sh 脚本经管道部署 .agent.sh，最终外传 collected.tar.gz。",
+      "reachable_in_phase1_dag": true,
+      "entry_event_id": 853285,
+      "entry_category": "external_payload_download",
+      "steps": [
+        {
+          "step_id": "S01",
+          "phase": "A1",
+          "description": "curl(30849) 从攻击机 100.74.213.15:80 接收安装脚本",
+          "match_mode": "exact",
+          "event_ids": [
+            853285
+          ],
+          "rel_full": "NetworkToProcess",
+          "actions": [
+            "recv"
+          ],
+          "src_key": "100.86.108.4:51268->100.74.213.15:80",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30849|1791642084825179746",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S02",
+          "phase": "A1",
+          "description": "curl(30849) 将下载的安装脚本写入管道 pipe:[214042]",
+          "match_mode": "exact",
+          "event_ids": [
+            853298
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "write"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30849|1791642084825179746",
+          "dst_key": "pipe:[214042]",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S03",
+          "phase": "A1",
+          "description": "bash(30850) 从 pipe:[214042] 读取并执行安装脚本",
+          "match_mode": "exact",
+          "event_ids": [
+            853479
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "pipe:[214042]",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30850|1791642084825182762",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S04",
+          "phase": "A2",
+          "description": "bash(30850) fork 子进程 30853",
+          "match_mode": "exact",
+          "event_ids": [
+            860031
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30850|1791642084825182762",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718306962",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S05",
+          "phase": "A2",
+          "description": "子进程 30853 exec 启动 chmod(30853)",
+          "match_mode": "exact",
+          "event_ids": [
+            860065
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718306962",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718525139",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S06",
+          "phase": "A2",
+          "description": "chmod(30853) 赋予 .agent.sh 可执行权限",
+          "match_mode": "exact",
+          "event_ids": [
+            860149
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "chmod"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30853|1791642085718525139",
+          "dst_key": "/home/ubuntu/.local/share/.syslog-helper/.agent.sh",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S07",
+          "phase": "A2",
+          "description": "启动常驻植入体 .agent.sh(30854)",
+          "match_mode": "exact",
+          "event_ids": [
+            860773
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "/home/ubuntu/.local/share/.syslog-helper/.agent.sh",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|30854|1791642085721036301",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S08",
+          "phase": "A8",
+          "description": ".agent.sh(30854) 创建任务三脚本 tasking/t_1791642751.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            13405682
+          ],
+          "rel_full": "ProcessToFile",
+          "actions": [
+            "create"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|30854|1791642085721036301",
+          "dst_key": "/home/ubuntu/.local/share/.syslog-helper/tasking/t_1791642751.sh",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S09",
+          "phase": "A8",
+          "description": "bash(33020) 读取并执行任务三脚本 tasking/t_1791642751.sh",
+          "match_mode": "exact",
+          "event_ids": [
+            13406429
+          ],
+          "rel_full": "FileToProcess",
+          "actions": [
+            "read"
+          ],
+          "src_key": "/home/ubuntu/.local/share/.syslog-helper/tasking/t_1791642751.sh",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33020|1791642751824152795",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        },
+        {
+          "step_id": "S10",
+          "phase": "A8",
+          "description": "bash(33020) fork 子进程 33033",
+          "match_mode": "exact",
+          "event_ids": [
+            13409985
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "clone"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33020|1791642751824152795",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751843942401",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S11",
+          "phase": "A8",
+          "description": "子进程 33033 exec 启动 curl(33033)",
+          "match_mode": "exact",
+          "event_ids": [
+            13410091
+          ],
+          "rel_full": "ProcessToProcess",
+          "actions": [
+            "exec"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751843942401",
+          "dst_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751844274206",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": true
+        },
+        {
+          "step_id": "S12",
+          "phase": "A9",
+          "description": "curl(33033) 将 collected.tar.gz 外传至 C2 100.84.151.2:8080 [POI]",
+          "match_mode": "exact",
+          "event_ids": [
+            13411281
+          ],
+          "rel_full": "ProcessToNetwork",
+          "actions": [
+            "send"
+          ],
+          "src_key": "3_Phishing_Beacon_Cryptomining|host|33033|1791642751844274206",
+          "dst_key": "100.86.108.4:59062->100.84.151.2:8080",
+          "possible_rule": null,
+          "entity_granularity": "instance",
+          "allow_state_carry": true,
+          "is_bridge": false
+        }
+      ]
+    }
+  ],
+  "reviewed_by_human": true,
+  "notes": "保留当前 poi=13411281；A5~A7 挖矿分支为不流向当前 poi 的并行分支，未纳入本路径；排除 File:/usr/bin/curl 系统二进制 2 跳快捷边。"
+}
