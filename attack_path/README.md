@@ -6,32 +6,62 @@
 
 - **复用基础规则与索引工具**：`attack_path/` 通过 `_bridge.py` 导入 `attack_graph` 的场景配置、`domain.network`、`core.filters` 与无状态公共枢纽清单，并通过 `tsg.format.TSGReader` 按需零拷贝只读访问 `graphs/<场景名>.tsg`。
 - **单向只读消费主线产物**：第一至第三阶段严格只读消费 `output/attack-graph-baseline/` 下的 `events_v2/*.events.json.gz`（不修改 `attack_graph/` 已有流程与正式基线）。
-- **第四阶段反馈联动**：反馈优化闭环（问题 24）需与 `attack_graph/` 配合，通过显式开关参数增量接入复核接口，保留原基线独立复现能力。
+- **第四阶段反馈联动**：反馈优化闭环（问题 24）需与 `attack_graph/` 配合，通过显式开关参数增量接入复核接口，保留现有基线与 `--replay-trace` 独立复现能力。
 
-## 2. 第一阶段已落地模块（问题 1 ～ 8 已闭环）
+## 2. 已落地模块全景（第一至第三阶段主干闭环，48 项单元测试全部通过）
+
+### 第一阶段：图数据准备与无环化（问题 1 ～ 8 已闭环）
 
 | 模块 | 职责 | 对应问题 |
 |---|---|---|
-| `attack_path/loader.py` | 零数据库直接加载并校验 `events_v2/*.events.json.gz` 与去重实体属性表 | 问题 1 |
-| `attack_path/preprocess.py` | 失败/零字节读/退出过滤、容器前缀保护的 POSIX 路径规约与安全 `chroot` 别名还原、无状态枢纽阻断、外网拆向（`NetworkIn`/`NetworkOut`）与 `poi` 反向线性裁剪（含 `unlink` 重建分代截断） | 问题 6 + 问题 8 前置 |
-| `attack_path/dag.py` | 按需最小版本分裂构建实体版本有向无环图（0 环）、基于传递祖先位图的因果等价流/多轮往返折叠、同 `event_id` 成对双边组标注与紧邻伴随调用归并、文件删除/截断断开延续边及二次反向修剪、Kahn 拓扑排序 0 环硬校验 | 问题 2 + 3 + 4 + 5 |
-| `attack_path/diagnose.py` | 入度为 0 的候选入口 4 类审计分类、研究点一 `confirmed` 差集连通分量物理断链体检（不造假边）与 10 场景命令行汇总 | 问题 7 + 问题 8 |
+| `attack_path/loader.py` | 零数据库直接加载并校验 `events_v2/*.events.json.gz` 与去重实体属性表，完整保留 `prune_stage` 与精确 `llm_verdict` | 问题 1 |
+| `attack_path/preprocess.py` | 失败/零字节读过滤、容器前缀保护的 POSIX 路径规约与安全 `chroot` 父子继承还原、无状态枢纽阻断、外网拆向（`NetworkIn`/`NetworkOut`）、IPv6 映射回环识别与 `poi` 反向裁剪（含 `unlink`/`truncate` 文件分代重置传递） | 问题 6 + 问题 8 前置 |
+| `attack_path/dag.py` | 按需最小版本分裂构建实体版本有向无环图（0 环）、因果等价折叠（分离 `last_folded_ns` 消除时间倒挂与死端节点）、平行边按 `(is_poi, report_status)` 隔离并归并跨束伴随系统调用（`hist_key` 仍按 `llm_bundle_id` 隔离并汇总第三阶段证据字段）、Kahn 拓扑排序 0 环硬校验 | 问题 2 + 3 + 4 + 5 |
+| `attack_path/diagnose.py` | 分阶段耗时统计、候选入口分类、研究点一 `confirmed` 差集断链归因与 10 场景命令行汇总 | 问题 7 + 问题 8 |
 
-## 3. 阶段规划与目录归属
+### 第二阶段：真实攻击路径标注与评测体系（问题 9 ～ 16 已闭环）
 
-| 阶段 | 对应问题清单 | 主要代码归属 | 核心职责 |
+| 模块 | 职责 | 对应问题 |
+|---|---|---|
+| `attack_path/path_gt.py` | 路径级标准答案数据结构与 JSON 读写（独立于研究点一子图 GT，支持 `exact` 与 `possible` 规则、主/辅路径与物理断点记录） | 问题 9 + 10 + 12 + 13 |
+| `attack_path/path_gt_validator.py` | 6 项自动质量门禁校验器（格式完整、事件在 `.tsg`/`events_v2` 存在、实体因果衔接、严格时间递增、末步对齐 POI、`possible` 规则与子图 GT 核查） | 问题 14 |
+| `path_groundtruth/*.path_gt.json` | 10 个自建场景经人工审核与 6 项门禁校验通过的路径级标准答案 | 问题 11 |
+| `attack_path/prop_labels.py` | 将 DAG 边划分为 5 类：`positive`（`1`）、`confirmed_negative`（`0`，仅上游处于攻击态）、`upstream_benign_excluded`（`None`，上游非攻击态）、`unknown_excluded`（`None`，子图旁支与同攻击连接未标注包）、`state_carry_skipped`（`None`） | 问题 15 |
+| `attack_path/eval_paths.py` | 两阶段路径评测（阶段一覆盖率 + 阶段二 `Hit@1/3/5/10`、`MRR`、`FP@5/10`、耗时），输出 `all` / `complete_no_break` / `with_physical_break` / `unreachable_in_phase1_dag` / `restricted_or_broken` 五子集分层汇总 | 问题 16 |
+
+### 第三阶段：统一特征建模、两层静态贝叶斯推理与整合管线（问题 17 ～ 23 已闭环）
+
+| 模块 | 职责 | 对应问题 |
+|---|---|---|
+| `attack_path/features.py` | 统一实体与文件角色分类（16 类通用实体、`classify_entry_node`、`edge_file_role`、`is_file_write_edge`）、节点三类离散观测向量、`18` 维基础特征与 `64` 维富边特征、`DAGGraphContext` 单图上下文与逐边特征/推理缓存、贝叶斯对数几率收益函数 `compute_bn_logit_reward`，以及路径实体对去重正支撑、同文件写后执行闭环与多源确认分析 `analyze_path_dataflow_and_support` | 问题 18 + 19 + 20 |
+| `attack_path/params.py` | 基于 SciPy `L-BFGS-B` 拟合三组参数：① 边传播模型（`18` 维线性逻辑回归 `predict_q` 与 `64` 维 24 隐单元 `tanh` MLP `predict_rich_q`，融合加权 + `pipe_ipc` 保底 `0.75` + `carry_transition_prob` 分档衰减）；② 节点观测校准分类器（`64` 维 32 隐单元 `tanh` MLP，配平衡类权重并保留 27 格离散表消融）；③ Noisy-OR 漏项先验 `leak_prob`；统一对外暴露 `compute_node_log_likelihoods` 与 `compute_edge_prop_q` | 问题 21 |
+| `attack_path/candidate_paths.py` | 第一层全图信念传播驱动的统一候选解码器：通过 `_backward_dp_with_next` 与 `_forward_max_reward_dp_with_prev` 运行 4 档贝叶斯对数几率收益 DP（`_decode_bp_dp_and_waypoints`），结合 `_rank_early_external_entries` 保护早期外部入口与 3 类锚点双向拼接，再通过 `_refine_seed_paths` 完成兄弟外网扩展、早版本及同文件版本更早读对齐、外网前驱补全、`p2p:exec -> p2f:write + f2p:exec` 数据流展开及精确区间 DP `_exact_interval_max_bp_subpath`，辅以分层多样化 A\* 搜索，组装 `0` 环事件因果图 $G_a^E=(U,F)$ | 问题 17 |
+| `attack_path/bn_inference.py` | 双层静态贝叶斯推理引擎：① 第一层全图双向信念传播 `infer_full_dag_bn_posteriors`（固定 `X_poi=1`、开启 `bundle_dedup=True`）；② 第二层共享事件图三套数学等价引擎（小图 `exact`、重要性采样 `importance_sampling`、增量缓存折叠吉布斯采样 `collapsed_gibbs`，默认 `bundle_dedup=True` 同步输出节点与边传播联合后验）；③ 事件图最大后验重解码 `_redecode_event_graph_paths` 与双视角局部 `state_carry` 绕行补全 `_complete_top_paths_via_dag_bn`（逐段校验实体状态延续连通性）；④ 统一三分解贝叶斯评分器 `_score_candidates_unified`（`BNPathScoreBreakdown`）与两阶段 MMR（探索 `keep_top_n=1`、终排 `keep_top_n=3`） | 问题 22 + 23 |
+| `attack_path/run_phase3.py` | 10 场景端到端验证与消融对比入口（默认 `--rebuild` 从原始输入完整重建，可选 `--reuse-cache` 复用代码与输入双 SHA-256 指纹校验缓存）：同时评测 `BN_Full`、`BN_StrictProd`、`Ablation_NoBNMarginal`、`Ablation_NoPoiClamp`、`Ablation_DiscreteObs`、`Ablation_NoL2BundleDedup`、`Baseline_LLMOnly`、`Baseline_WeightProp` 及 `>=80%` 辅助口径，结果保存至 `tmp/rp2_runs/phase3_10scenarios_results.json` | 问题 16 ～ 23 |
+
+## 3. 阶段进展与最新实测基线（2026-11-29）
+
+| 阶段 | 对应问题清单 | 当前状态 | 最新实测摘要 |
 |---|---|---|---|
-| 第一阶段：图数据准备与无环化（已完成） | 问题 1 ～ 8 | `attack_path/` | 单事件字段零查库加载、清洗与 `poi` 反向裁剪、实体版本有向无环图（0 环）构建、候选入口与物理断链诊断 |
-| 第二阶段：真实攻击路径标注与评测 | 问题 9 ～ 16 | `attack_path/` | 路径级标准答案格式与校验器、10 场景人机路径标注、边传播训练标签派生、双阶段评分脚本 |
-| 第三阶段：候选生成与静态贝叶斯推理 | 问题 17 ～ 23 | `attack_path/` | 受控候选路径生成、观测证据与边特征编码、证据相关性与共享证据处理、留一折参数估计、联合后验求解与 Top-K 排序 |
-| 第四阶段：反馈优化闭环 | 问题 24 | `attack_path/` + `attack_graph/` | 高后验路径回传复核、受限误剪枝恢复与防误差累积 |
+| 第一阶段：图数据准备与无环化 | 问题 1 ～ 8 | **已完成** | 10/10 严格无环、0 死端非终点节点、0 折叠时间倒挂、10/10 主路径物理可达 |
+| 第二阶段：路径标注与评测体系 | 问题 9 ～ 16 | **已完成** | 10 份 `path_groundtruth/*.path_gt.json` 全部通过 6 项门禁校验；五类边传播标签与按操作边有序严格评测稳定运行 |
+| 第三阶段：候选生成、贝叶斯建模与联合推理 | 问题 17 ～ 23 | **已完成融合并验证** | `48/48` 单元测试通过（`0.260s`）；10 场景从原始输入完整重建全量运行（总耗时 `334.97s`）：`BN_Full` 实现严格主路径与任一真值全覆盖 `cov(P/A)=1.00/1.00`，`Hit@1/3/5/10(P)=0.50/0.60/0.80/0.80`，`Hit@1/5(A)=0.50/0.90`，`MRR(P/A)=0.5836/0.6149`，`FP@5=0.66`，单场景平均耗时 `2.7642s`；关键步 `>=80%` 辅助口径 `cov(P)=1.00`、`Hit@1/3/5/10(P)=0.60/0.70/0.90/0.90`、`MRR(P)=0.697` |
+| 第四阶段与外部衔接 | 问题 24 ～ 27 | **待推进** | 详见交接总文档 `docs/研究点二实现问题清单与解决方案.md` |
 
-## 4. 校验测试与 10 场景第一阶段诊断命令
+## 4. 校验测试与运行命令
 
 ```powershell
-# 运行全部单元测试
-& ./.venv/Scripts/python.exe -m unittest discover -s attack_path/tests -p "test_*.py" -v
+# 运行全部 48 项单元测试
+python -m unittest discover -s attack_path/tests -p "test_*.py" -v
 
-# 零 Neo4j 运行 10 场景第一阶段完整构图、0 环校验与断链体检
-& ./.venv/Scripts/python.exe -m attack_path.diagnose
+# 零 Neo4j 运行 10 场景第一阶段构图与诊断
+python -m attack_path.diagnose
+
+# 运行 10 场景第三阶段全量验证与基线/消融对比（默认完整重建，结果写入 tmp/rp2_runs/phase3_10scenarios_results.json）
+python -m attack_path.run_phase3
 ```
+
+## 5. 后续待推进事项
+
+1. **可选泛化与排序深化方向**：`BN_Full` 已在按边严格口径下完成 10/10 覆盖并全面领先全部消融及基线；后续可补充留一场景交叉验证（LOOCV）检验跨场景泛化能力，或排查当前主路径排在第 5 名之后的 2 个场景——`7_DB_Bruteforce_Datawipe`（`prim_rk=49, any_rk=3`）与 `1_Web_Exploit_Ransomware`（`prim_rk=31, any_rk=31`）。
+2. **未启动主线工作**：按需推进问题 24（与 `attack_graph/` 的增量复核反馈衔接）及问题 25 ～ 27（参考 `docs/研究点二实现问题清单与解决方案.md`）。

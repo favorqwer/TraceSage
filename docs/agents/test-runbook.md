@@ -11,13 +11,13 @@
 | `tools/rules_match.py` | 评分公共模块：可能集合规则与端点条件判定，动作名 ↔ syscall 词表（优先读取 `.tsg`） |
 | `python -m tsg.query` | 离线 `.tsg` 图查询与 SQLite 导出 CLI（`info`/`find-vertex`/`event`/`edges`/`neighbors`/`export-sqlite`） |
 | `tools/export_neo4j_to_tsg.py` | 将标准 `-v2` Neo4j 场景图一次性流式导出或重打包为 `graphs/<场景名>.tsg`（`TSG2`） |
-| `tools/run_all_engine_v2.py` | 批量在 `-v2` Neo4j 库上跑调查引擎并自动评分 |
+| `tools/run_all_engine_v2.py` | 批量在 `graphs/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分 |
 | `tools/preflight_triplet.py` | 检查十场景本地输入、引擎依赖和只读数据库连接，模型调用 0 次 |
 | `tools/run_triplet_validation.py` | 在独立目录重建四套系统的三元组结果，并验证研究点二的单事件回配与因果图 |
 | `tools/verify_baseline.py` | 校验三元组重建结果的场景、计数和输入输出指纹 |
 | `tools/promote_v2_baseline.py` | 历史 `provenance` 10 场景结果校验后晋升至 `output/provenance-baseline/` |
 | `tools/l1_index.py` | 历史 `provenance/` 模块专用的第 1 层本地索引构建脚本（主线 `attack_graph` 已改用 `.tsg`，不再使用） |
-| `tools/neo4j_desktop_start.*` / `neo4j_desktop_stop.*` | 本机 Neo4j 桌面版启停（仅 `DEPIMPACT` 引擎、`gt-annotator`、`plain_llm` 与历史 `provenance/` 需要） |
+| `tools/neo4j_desktop_start.*` / `neo4j_desktop_stop.*` | 本机 Neo4j 桌面版启停（仅 `gt-annotator`、`plain_llm` 与历史 `provenance/` 需要） |
 
 ### 独立验证 attack_graph
 
@@ -66,6 +66,10 @@ python attack_graph/main.py --scenario <场景全名> \
 python -m unittest discover -s tsg/tests -p "test_*.py"
 python -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"
 python -m unittest discover -s attack_path/tests -p "test_*.py"
+
+# 研究点二（attack_path）阶段一诊断与阶段三 10 场景端到端对比（零 Neo4j，直读 events_v2 与 .path_gt.json）
+python -m attack_path.diagnose
+python -m attack_path.run_phase3
 ```
 
 **历史 `provenance` 冻结基线复现 / 备份对照入口**（对应 `output/provenance-baseline/`）：
@@ -81,7 +85,6 @@ python provenance/run_loo_folds.py --mode rules --out output/provenance-runs/loo
 
 **引擎测试（当次运行，不写基线）：**
 ```bash
-NEO4J_DATABASE=attack-<场景名小写连字符>-v2 \
 bash experiments/DEPIMPACT/baseline/run-baseline.sh \
   <场景全名> \
   output/engine-runs/<场景全名> \
@@ -94,8 +97,7 @@ POI 参数没有默认值，从 `attack_graph/config/scenarios.json` 的 `poi` �
 引擎 `baseline.json`：
 ```bash
 python tools/score_graph_product.py output/engine-runs/<场景全名>/baseline.json \
-  --gt groundtruth/<场景全名>.groundtruth.json \
-  --database attack-<场景名小写连字符>-v2
+  --gt groundtruth/<场景全名>.groundtruth.json
 ```
 
 `attack_graph` / `provenance` / 智能体报告（优先使用 `graphs/<场景全名>.tsg` 判定端点类别，零 Neo4j）：

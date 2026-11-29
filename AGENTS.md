@@ -95,7 +95,7 @@ TraceSage/
 ├── attack_path/              # 当前研究点二开发主线（零查库消费 events_v2/*.events.json.gz 与 .tsg）
 ├── provenance/               # 原溯源系统冻结基线实现与备份（对应 output/provenance-baseline/，仍依赖 Neo4j）
 ├── experiments/              # 对比实验与历史基线
-│   ├── DEPIMPACT/            # 调查引擎基线（基于 Neo4j 与 GQL 的纯图路径遍历）
+│   ├── DEPIMPACT/            # 调查引擎基线（零 Neo4j，直读 graphs/*.tsg 执行因果路径遍历）
 │   └── plain_llm/            # 无图规则约束的纯大模型对照组（读取 -v2 Neo4j）
 └── paper/                    # 参考论文
 ```
@@ -103,8 +103,8 @@ TraceSage/
 ## 第五部分：图存储、数据库与产物归属
 
 ### 图存储与数据库命名规范
-- **主线零 Neo4j 存储口径**：`parser` 默认输出、`attack_graph`、`attack_path` 与 `tools/score_report_product.py` 均在运行期不连接 Neo4j，直接读写单文件全属性索引 `graphs/<场景名>.tsg`（`tsg-v2`）、本地规则快照 `output/rule-kg/v1/folds/<场景名>.json` 与伴生事件明细 `events_v2/*.events.json.gz`。
-- **Neo4j `-v2` 兼容与外围模块底线**：每个场景对应的历史 Neo4j 数据库采用小写字母与连字符命名，前缀统一为 `attack-`，结尾为 `-v2`（标准物理规范 Schema）。仍连接 Neo4j 的外围工具与对比基线（`gt-annotator`、`experiments/DEPIMPACT`、`experiments/plain_llm`、历史 `provenance/`、`tools/score_graph_product.py` 以及 `parser --sink neo4j`）严禁使用无 `-v2` 后缀的早期遗留库（缺少 `action`、`start_ns`、`result` 等属性），且数据库操作必须使用官方驱动与参数化 Cypher，禁止字符串拼接构造 Cypher。
+- **主线零 Neo4j 存储口径**：`parser` 默认输出、`attack_graph`、`attack_path`、`experiments/DEPIMPACT`、`tools/run_all_engine_v2.py` 与 `tools/score_report_product.py` 均在运行期不连接 Neo4j，直接读写单文件全属性索引 `graphs/<场景名>.tsg`（`tsg-v2`）、本地规则快照 `output/rule-kg/v1/folds/<场景名>.json` 与伴生事件明细 `events_v2/*.events.json.gz`。
+- **Neo4j `-v2` 兼容与外围模块底线**：每个场景对应的历史 Neo4j 数据库采用小写字母与连字符命名，前缀统一为 `attack-`，结尾为 `-v2`（标准物理规范 Schema）。仍连接 Neo4j 的外围工具与对比基线（`gt-annotator`、`experiments/plain_llm`、历史 `provenance/`、`tools/score_graph_product.py`（仅旧产物无内嵌 syscall 时反查）以及 `parser --sink neo4j`）严禁使用无 `-v2` 后缀的早期遗留库（缺少 `action`、`start_ns`、`result` 等属性），且数据库操作必须使用官方驱动与参数化 Cypher，禁止字符串拼接构造 Cypher。
 
 ### 基线产物归属
 
