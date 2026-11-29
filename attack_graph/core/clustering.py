@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 from collections import defaultdict
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
@@ -48,7 +49,8 @@ def dir_class(obj: str, label: str) -> str:
             return "主机对 " + "|".join(sorted([a, b]))
         return "(网络四元组)"
     if str(obj).startswith("/"):
-        return os.path.dirname(str(obj)) or "/"
+        dirname_fn = ntpath.dirname if os.environ.get("TRACESAGE_REPLAY_WIN_DIRNAME") == "1" else os.path.dirname
+        return dirname_fn(str(obj)) or "/"
     return "(非路径)"
 
 
