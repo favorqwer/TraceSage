@@ -18,6 +18,8 @@ from attack_path.dag import DAGBuildConfig, DAGStats, VersionedDAG, build_versio
 from attack_path.loader import EntityAttr, RawEvent, load_scenario_events
 from attack_path.preprocess import PreprocessConfig, PreprocessStats, PreprocessedScenario, preprocess_scenario
 
+_IPC_PREFIXES = ("pipe:", "unix:", "memfd:", "socket:")
+
 
 @dataclass(frozen=True)
 class CandidateEntry:
@@ -26,7 +28,7 @@ class CandidateEntry:
     node_id: str
     entity_id: str
     kind: str
-    entry_category: str  # external_network | loopback_network | initial_process | static_file
+    entry_category: str  # external_network | loopback_network | initial_process | ipc_object | static_file
     key: str
     label: str
     version: int
@@ -46,7 +48,7 @@ class DisconnectedComponent:
     earliest_ns: int
     latest_ns: int
     relation_to_poi_time: str  # before_poi | during_poi | after_poi
-    likely_cause: str  # post_poi | cross_container_boundary | disconnected_session_or_side_branch
+    likely_cause: str  # post_poi | blocked_stateless_hub | cross_container_boundary | disconnected_session_or_side_branch
     sample_entities: tuple[str, ...]
     sample_actions: tuple[str, ...]
 
@@ -68,6 +70,10 @@ class ScenarioDiagnosis:
     confirmed_in_dag: int
     confirmed_unreachable: int
     disconnected_components: tuple[DisconnectedComponent, ...]
+    load_seconds: float
+    preprocess_seconds: float
+    dag_seconds: float
+    diagnose_seconds: float
     build_seconds: float
 
 
@@ -81,13 +87,16 @@ def _entity_label(eid: str, ent: Optional[EntityAttr]) -> str:
     return ent.content or ent.key
 
 
-def _classify_entry_category(kind: str) -> str:
+def _classify_entry_category(kind: str, key: str = "") -> str:
     if kind == "NetworkIn":
         return "external_network"
     if kind == "Network":
         return "loopback_network"
     if kind == "Process":
         return "initial_process"
+    _, _, path = key.partition("|") if "|" in key else ("", "", key)
+    if path.startswith(_IPC_PREFIXES) or key.startswith(_IPC_PREFIXES):
+        return "ipc_object"
     return "static_file"
 
 
@@ -107,7 +116,7 @@ def _extract_candidate_entries(dag: VersionedDAG) -> tuple[CandidateEntry, ...]:
                 node_id=nid,
                 entity_id=node.entity_id,
                 kind=node.kind,
-                entry_category=_classify_entry_category(node.kind),
+                entry_category=_classify_entry_category(node.kind, node.key),
                 key=node.key,
                 label=_entity_label(node.entity_id, node.entity_attr),
                 version=node.version,
@@ -117,8 +126,7 @@ def _extract_candidate_entries(dag: VersionedDAG) -> tuple[CandidateEntry, ...]:
                 out_actions=tuple(sorted(actions)),
             )
         )
-    # 优先展示外部网络入口，其次按发出确认事件数与时间排序
-    prio = {"external_network": 0, "loopback_network": 1, "initial_process": 2, "static_file": 3}
+    prio = {"external_network": 0, "loopback_network": 1, "initial_process": 2, "ipc_object": 3, "static_file": 4}
     entries.sort(key=lambda e: (prio.get(e.entry_category, 9), -e.out_confirmed_events, e.first_ns, e.node_id))
     return tuple(entries)
 
@@ -156,20 +164,54 @@ def _diagnose_disconnected_confirmed(
     if not unreachable:
         return len(confirmed_cleaned), confirmed_in_dag, 0, ()
 
-    # 在未达 poi 的 confirmed 事件集合上按共享非枢纽实体划分子连通分量（严格线性 O(E) BFS：每个实体最多展开一次）
-    ent_to_ev_idxs: dict[str, list[int]] = defaultdict(list)
-    for idx, ev in enumerate(unreachable):
-        if ev.src_entity_id not in preprocessed.blocked_hub_entity_ids:
-            ent_to_ev_idxs[ev.src_entity_id].append(idx)
-        if ev.dst_entity_id not in preprocessed.blocked_hub_entity_ids:
-            ent_to_ev_idxs[ev.dst_entity_id].append(idx)
+    hub_ids = preprocessed.blocked_hub_entity_ids
+    hub_events: list[RawEvent] = []
+    non_hub_events: list[RawEvent] = []
+    for ev in unreachable:
+        if ev.src_entity_id in hub_ids or ev.dst_entity_id in hub_ids:
+            hub_events.append(ev)
+        else:
+            non_hub_events.append(ev)
 
-    visited = [False] * len(unreachable)
-    visited_entities: set[str] = set()
     components: list[DisconnectedComponent] = []
-    comp_seq = 0
+    if hub_events:
+        hub_entities: set[str] = set()
+        actions_h: Counter[str] = Counter()
+        ent_freq_h: Counter[str] = Counter()
+        earliest = min(e.start_ns for e in hub_events if e.start_ns is not None)
+        latest = max((e.end_ns if e.end_ns is not None else e.start_ns) for e in hub_events if e.start_ns is not None)
+        for e in hub_events:
+            hub_entities.add(e.src_entity_id)
+            hub_entities.add(e.dst_entity_id)
+            actions_h[e.action] += 1
+            if e.src_entity_id in hub_ids:
+                ent_freq_h[e.src_entity_id] += 1
+            if e.dst_entity_id in hub_ids:
+                ent_freq_h[e.dst_entity_id] += 1
+        rel_time = "after_poi" if earliest > poi_max_ns else ("before_poi" if latest < poi_min_ns else "during_poi")
+        components.append(
+            DisconnectedComponent(
+                component_id=0,
+                confirmed_event_count=len(hub_events),
+                entity_count=len(hub_entities),
+                earliest_ns=earliest,
+                latest_ns=latest,
+                relation_to_poi_time=rel_time,
+                likely_cause="blocked_stateless_hub",
+                sample_entities=tuple(_entity_label(eid, preprocessed.entities.get(eid)) for eid, _ in ent_freq_h.most_common(5)),
+                sample_actions=tuple(act for act, _ in actions_h.most_common(5)),
+            )
+        )
 
-    for start_idx in range(len(unreachable)):
+    ent_to_ev_idxs: dict[str, list[int]] = defaultdict(list)
+    for idx, ev in enumerate(non_hub_events):
+        ent_to_ev_idxs[ev.src_entity_id].append(idx)
+        ent_to_ev_idxs[ev.dst_entity_id].append(idx)
+
+    visited = [False] * len(non_hub_events)
+    visited_entities: set[str] = set()
+
+    for start_idx in range(len(non_hub_events)):
         if visited[start_idx]:
             continue
         comp_idxs: list[int] = []
@@ -178,9 +220,9 @@ def _diagnose_disconnected_confirmed(
         while queue:
             cur = queue.popleft()
             comp_idxs.append(cur)
-            ev = unreachable[cur]
+            ev = non_hub_events[cur]
             for eid in (ev.src_entity_id, ev.dst_entity_id):
-                if eid in preprocessed.blocked_hub_entity_ids or eid in visited_entities:
+                if eid in visited_entities:
                     continue
                 visited_entities.add(eid)
                 for nxt in ent_to_ev_idxs.get(eid, ()):
@@ -188,12 +230,13 @@ def _diagnose_disconnected_confirmed(
                         visited[nxt] = True
                         queue.append(nxt)
 
-        comp_events = [unreachable[i] for i in comp_idxs]
+        comp_events = [non_hub_events[i] for i in comp_idxs]
         comp_entities: set[str] = set()
         comp_containers: set[str] = set()
         actions: Counter[str] = Counter()
         earliest = min(e.start_ns for e in comp_events if e.start_ns is not None)
         latest = max((e.end_ns if e.end_ns is not None else e.start_ns) for e in comp_events if e.start_ns is not None)
+        ent_freq: Counter[str] = Counter()
 
         for e in comp_events:
             comp_entities.add(e.src_entity_id)
@@ -201,6 +244,8 @@ def _diagnose_disconnected_confirmed(
             comp_containers.add(_container_of(e.src_entity_id, preprocessed.entities))
             comp_containers.add(_container_of(e.dst_entity_id, preprocessed.entities))
             actions[e.action] += 1
+            ent_freq[e.src_entity_id] += 1
+            ent_freq[e.dst_entity_id] += 1
 
         if earliest > poi_max_ns:
             rel_time = "after_poi"
@@ -220,17 +265,12 @@ def _diagnose_disconnected_confirmed(
                 else "disconnected_session_or_side_branch"
             )
 
-        # 按出现频次选前 5 个代表实体标签
-        ent_freq: Counter[str] = Counter()
-        for e in comp_events:
-            ent_freq[e.src_entity_id] += 1
-            ent_freq[e.dst_entity_id] += 1
         samples = tuple(_entity_label(eid, preprocessed.entities.get(eid)) for eid, _ in ent_freq.most_common(5))
         sample_actions = tuple(act for act, _ in actions.most_common(5))
 
         components.append(
             DisconnectedComponent(
-                component_id=comp_seq,
+                component_id=0,
                 confirmed_event_count=len(comp_events),
                 entity_count=len(comp_entities),
                 earliest_ns=earliest,
@@ -241,10 +281,8 @@ def _diagnose_disconnected_confirmed(
                 sample_actions=sample_actions,
             )
         )
-        comp_seq += 1
 
     components.sort(key=lambda c: (-c.confirmed_event_count, c.earliest_ns))
-    # 重排连续编号
     reindexed = tuple(
         DisconnectedComponent(
             component_id=i,
@@ -266,9 +304,13 @@ def diagnose_scenario(
     preprocessed: PreprocessedScenario,
     dag: VersionedDAG,
     *,
+    load_seconds: float = 0.0,
+    preprocess_seconds: float = 0.0,
+    dag_seconds: float = 0.0,
     build_seconds: float = 0.0,
 ) -> ScenarioDiagnosis:
     """基于预处理结果与最终无环图生成候选入口与物理断链诊断报告。"""
+    t0 = time.perf_counter()
     poi_edges = [dag.edges[eid] for eid in dag.poi_edge_ids]
     poi_min_ns = min(e.start_ns for e in poi_edges)
     poi_max_ns = max(e.end_ns for e in poi_edges)
@@ -279,12 +321,15 @@ def diagnose_scenario(
         "external_network": cat_counts.get("external_network", 0),
         "loopback_network": cat_counts.get("loopback_network", 0),
         "initial_process": cat_counts.get("initial_process", 0),
+        "ipc_object": cat_counts.get("ipc_object", 0),
         "static_file": cat_counts.get("static_file", 0),
     }
 
     conf_total, conf_in_dag, conf_unreach, comps = _diagnose_disconnected_confirmed(
         preprocessed, dag, poi_min_ns, poi_max_ns
     )
+    diag_sec = time.perf_counter() - t0
+    total_sec = build_seconds if build_seconds > 0 else (load_seconds + preprocess_seconds + dag_seconds + diag_sec)
 
     return ScenarioDiagnosis(
         scenario=dag.scenario,
@@ -300,7 +345,11 @@ def diagnose_scenario(
         confirmed_in_dag=conf_in_dag,
         confirmed_unreachable=conf_unreach,
         disconnected_components=comps,
-        build_seconds=build_seconds,
+        load_seconds=load_seconds,
+        preprocess_seconds=preprocess_seconds,
+        dag_seconds=dag_seconds,
+        diagnose_seconds=diag_sec,
+        build_seconds=total_sec,
     )
 
 
@@ -315,9 +364,24 @@ def run_phase1_for_scenario(
     t0 = time.perf_counter()
     path = events_path if events_path is not None else baseline_events_path(scenario)
     ds = load_scenario_events(path)
+    t_load = time.perf_counter() - t0
+
+    t1 = time.perf_counter()
     pre = preprocess_scenario(ds, config=preprocess_config)
+    t_pre = time.perf_counter() - t1
+
+    t2 = time.perf_counter()
     dag = build_versioned_dag(pre, config=dag_config)
-    diag = diagnose_scenario(pre, dag, build_seconds=time.perf_counter() - t0)
+    t_dag = time.perf_counter() - t2
+
+    diag = diagnose_scenario(
+        pre,
+        dag,
+        load_seconds=t_load,
+        preprocess_seconds=t_pre,
+        dag_seconds=t_dag,
+        build_seconds=time.perf_counter() - t0,
+    )
     return pre, dag, diag
 
 
@@ -326,7 +390,7 @@ def format_diagnosis_table(results: list[ScenarioDiagnosis]) -> str:
     lines: list[str] = []
     header = (
         f"{'Scenario':40s} {'RawIn':>7s} {'VNode':>5s} {'OpEdg':>5s} {'TotEdg':>6s} "
-        f"{'Entry(Net/Proc/File)':>20s} {'ConfInDAG':>13s} {'DiscComp':>8s} {'DAG':>3s} {'Sec':>5s}"
+        f"{'Entry(Net/Proc/IPC/File)':>25s} {'ConfInDAG':>13s} {'DiscComp':>8s} {'DAG':>3s} {'Sec':>5s}"
     )
     lines.append(header)
     lines.append("-" * len(header))
@@ -336,7 +400,7 @@ def format_diagnosis_table(results: list[ScenarioDiagnosis]) -> str:
     for r in results:
         ec = r.entry_category_counts
         net_cnt = ec["external_network"] + ec["loopback_network"]
-        entry_str = f"{len(r.candidate_entries):4d} ({net_cnt}/{ec['initial_process']}/{ec['static_file']})"
+        entry_str = f"{len(r.candidate_entries):4d} ({net_cnt}/{ec['initial_process']}/{ec['ipc_object']}/{ec['static_file']})"
         conf_str = f"{r.confirmed_in_dag}/{r.confirmed_total_cleaned}"
         tot_raw += r.preprocess_stats.input_events
         tot_vn += r.dag_stats.version_nodes
@@ -347,7 +411,7 @@ def format_diagnosis_table(results: list[ScenarioDiagnosis]) -> str:
         tot_sec += r.build_seconds
         lines.append(
             f"{r.scenario:40s} {r.preprocess_stats.input_events:7d} {r.dag_stats.version_nodes:5d} "
-            f"{r.dag_stats.op_edges:5d} {r.dag_stats.total_edges:6d} {entry_str:>20s} "
+            f"{r.dag_stats.op_edges:5d} {r.dag_stats.total_edges:6d} {entry_str:>25s} "
             f"{conf_str:>13s} {len(r.disconnected_components):8d} "
             f"{'OK' if r.dag_stats.is_acyclic else 'NO':>3s} {r.build_seconds:5.2f}"
         )
@@ -355,7 +419,7 @@ def format_diagnosis_table(results: list[ScenarioDiagnosis]) -> str:
     lines.append("-" * len(header))
     lines.append(
         f"{'TOTAL':40s} {tot_raw:7d} {tot_vn:5d} {tot_op:5d} {tot_edg:6d} "
-        f"{'':>20s} {f'{tot_conf_in}/{tot_conf_all}':>13s} {'':>8s} {'OK':>3s} {tot_sec:5.2f}"
+        f"{'':>25s} {f'{tot_conf_in}/{tot_conf_all}':>13s} {'':>8s} {'OK':>3s} {tot_sec:5.2f}"
     )
     return "\n".join(lines)
 
@@ -364,6 +428,10 @@ def _to_jsonable(diag: ScenarioDiagnosis) -> dict[str, Any]:
     return {
         "scenario": diag.scenario,
         "database": diag.database,
+        "load_seconds": round(diag.load_seconds, 3),
+        "preprocess_seconds": round(diag.preprocess_seconds, 3),
+        "dag_seconds": round(diag.dag_seconds, 3),
+        "diagnose_seconds": round(diag.diagnose_seconds, 3),
         "build_seconds": round(diag.build_seconds, 3),
         "preprocess_stats": asdict(diag.preprocess_stats),
         "dag_stats": asdict(diag.dag_stats),

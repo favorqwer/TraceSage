@@ -1,9 +1,7 @@
-"""研究点二第一阶段前置处理：无效事件清洗、路径规约、外网拆向与 poi 反向线性裁剪。
-
-全部计算均基于研究点一导出的事件明细（ScenarioEvents）在内存中完成，零 Neo4j 依赖。
-"""
+"""优化版第一阶段前置处理：修复文件删除/截断边界传递、chroot 继承、IPv6 回环与无状态查询枢纽。"""
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
 import importlib
@@ -16,14 +14,15 @@ from attack_path.loader import EntityAttr, RawEvent, ScenarioEvents
 _READ_ACTIONS = frozenset({"read", "recv"})
 _TERMINATION_ACTIONS = frozenset({"exit", "wait"})
 _NON_PRODUCER_FILE_ACTIONS = frozenset({"unlink", "chroot", "umount"})
+_FILE_RESET_ACTIONS = frozenset({"unlink", "truncate"})
 _RECREATE_FILE_ACTIONS = frozenset({"create", "write", "mmap_write", "rename", "link"})
 _SPECIAL_FILE_PREFIXES = ("pipe:", "unix:", "memfd:", "socket:")
-# Linux 非阻塞 TCP 套接字调用 connect() 时返回 -EINPROGRESS (-115) 表示后台握手已正常发起，不是连接失败。
+_STATELESS_HUB_PREFIXES: tuple[str, ...] = ()
+_EXTRA_STATELESS_HUBS: frozenset[str] = frozenset()
 _NONBLOCK_CONNECT_INPROGRESS = -115
 
 
 def _load_attack_graph_helpers() -> tuple[frozenset[str], Callable[[Any], bool], Callable[[Any], tuple[str, str]]]:
-    """复用研究点一既有的无状态公共枢纽清单与网络端点解析函数。"""
     ensure_attack_graph_on_path()
     tp = importlib.import_module("core.stages.temporal_pruning")
     net = importlib.import_module("domain.network")
@@ -43,6 +42,7 @@ class PreprocessConfig:
     drop_failed_calls: bool = True
     drop_zero_byte_reads: bool = True
     drop_termination_actions: bool = True
+    keep_tainted_child_exit: bool = True
     drop_missing_timestamps: bool = True
     normalize_file_paths: bool = True
     resolve_chroot_aliases: bool = True
@@ -71,6 +71,7 @@ class PreprocessStats:
     loopback_net_events: int = 0
     stateless_hub_blocked_entities: int = 0
     unlink_truncations: int = 0
+    file_reset_markers_kept: int = 0
     dropped_unreachable_from_poi: int = 0
     input_confirmed_events: int = 0
     pruned_confirmed_events: int = 0
@@ -96,11 +97,11 @@ class PreprocessedScenario:
     entities: dict[str, EntityAttr]
     blocked_hub_entity_ids: frozenset[str]
     stats: PreprocessStats
+    file_reset_events: tuple[RawEvent, ...] = field(default_factory=tuple)
     alias_rewrites: tuple[tuple[str, str, str], ...] = field(default_factory=tuple)
 
 
 def _split_container_path(file_key: str) -> tuple[str, str]:
-    """拆出容器文件键可能携带的 `<container_id>|` 前缀，保留容器隔离边界。"""
     if "|" in file_key:
         prefix, _, rest = file_key.partition("|")
         if rest.startswith("/") or rest.startswith(".") or "/" in rest:
@@ -113,7 +114,6 @@ def _join_container_path(container_prefix: str, path: str) -> str:
 
 
 def canonicalize_file_key(file_key: str) -> str:
-    """对 File 键执行确定性 POSIX 规范化，保留特殊对象前缀与容器前缀。"""
     if not file_key:
         return file_key
     container_prefix, path = _split_container_path(file_key)
@@ -136,46 +136,77 @@ def _extract_ip(endpoint_part: str) -> str:
         return part[1:end] if end != -1 else part
     if part.count(":") == 1:
         return part.split(":", 1)[0]
+    if part.startswith("::ffff:") and part.count(":") == 4:
+        # 形如 ::ffff:127.0.0.1:8080
+        last_colon = part.rfind(":")
+        return part[:last_colon]
     return part
 
 
 def is_loopback_network_key(net_key: str) -> bool:
-    """判定网络连接端点两端是否均位于本机回环地址（127.0.0.0/8、::1、localhost）。"""
+    """判定网络连接端点两端是否均位于本机回环地址（127.0.0.0/8、::1、::ffff:127.0.0.0/8、localhost）。"""
     left, right = parse_endpoint(net_key)
     if not left or not right:
         return False
-    ips = (_extract_ip(left), _extract_ip(right))
+    ips = (_extract_ip(left).lower(), _extract_ip(right).lower())
     if not all(ips):
         return False
-    return all(ip == "localhost" or ip == "::1" or ip.startswith("127.") for ip in ips)
+    return all(
+        ip == "localhost" or ip == "::1" or ip.startswith("127.") or ip.startswith("::ffff:127.")
+        for ip in ips
+    )
 
 
 def _is_stateless_hub_entity(kind: str, key: str) -> bool:
     if kind == "File":
         _, path = _split_container_path(key)
-        return path in STATELESS_HUBS
+        if path in STATELESS_HUBS or path in _EXTRA_STATELESS_HUBS:
+            return True
+        return any(path.startswith(pfx) for pfx in _STATELESS_HUB_PREFIXES)
     if kind in ("Network", "NetworkIn", "NetworkOut"):
         return bool(is_loopback_dns_resolver(key))
     return False
 
 
 def _collect_chroot_roots(events: list[RawEvent]) -> dict[str, list[tuple[int, str]]]:
-    """收集每个进程实例成功执行的 chroot 记录（按时间排序）。"""
-    roots: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    """收集每个进程实例的 chroot 记录（支持多次 chroot 拼接与父子进程继承）。"""
+    # 按时间排序扫描 chroot 与进程创建（p2p）边
+    timeline: list[tuple[int, int, RawEvent]] = []
     for ev in events:
-        if ev.rel != "p2f" or ev.action != "chroot":
-            continue
-        if ev.result is not None and ev.result < 0:
-            continue
         if ev.start_ns is None:
             continue
-        _, root_path = _split_container_path(ev.dst_key)
-        root_norm = posixpath.normpath(root_path)
-        if not root_norm.startswith("/") or root_norm == "/":
-            continue
-        roots[ev.src_key].append((ev.start_ns, root_norm))
-    for items in roots.values():
-        items.sort(key=lambda item: item[0])
+        if ev.rel == "p2f" and ev.action == "chroot":
+            if ev.result is not None and ev.result < 0:
+                continue
+            timeline.append((ev.start_ns, ev.event_id, ev))
+        elif ev.rel == "p2p":
+            timeline.append((ev.start_ns, ev.event_id, ev))
+
+    timeline.sort(key=lambda x: (x[0], x[1]))
+    roots: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    current_root: dict[str, str] = {}
+
+    for ts, _, ev in timeline:
+        if ev.rel == "p2p":
+            parent_root = current_root.get(ev.src_key)
+            if parent_root and ev.dst_key not in current_root:
+                current_root[ev.dst_key] = parent_root
+                roots[ev.dst_key].append((ts, parent_root))
+        else:
+            _, root_path = _split_container_path(ev.dst_key)
+            prev_root = current_root.get(ev.src_key)
+            if prev_root and not root_path.startswith("/"):
+                joined = posixpath.normpath(posixpath.join(prev_root, root_path))
+            elif prev_root and root_path.startswith("/") and root_path != "/":
+                # 若已在 chroot 内再次 chroot 到绝对路径，在已有根下拼接
+                joined = posixpath.normpath(prev_root + root_path)
+            else:
+                joined = posixpath.normpath(root_path)
+            if not joined.startswith("/") or joined == "/":
+                continue
+            current_root[ev.src_key] = joined
+            roots[ev.src_key].append((ts, joined))
+
     return roots
 
 
@@ -195,7 +226,6 @@ def _maybe_resolve_chroot_key(
     chroot_root: str,
     known_host_file_keys: set[tuple[str, str]],
 ) -> Optional[str]:
-    """仅当 chroot 后的路径为相对路径、或拼接后确实命中同主机同容器已有文件时才改写。"""
     container_prefix, path = _split_container_path(file_key)
     if path.startswith(_SPECIAL_FILE_PREFIXES):
         return None
@@ -239,17 +269,16 @@ def _ensure_entity(
 
 
 def _compute_file_epoch_starts(candidates: list[RawEvent]) -> list[int]:
-    """单遍前向计算文件入边每个位置所属的“删除-重建”有效分代起点索引。
-
-    若文件被 unlink 删除后又出现 create/write/rename/mmap_write/link 重建，
-    则重建之后的读事件只追溯到本次 unlink 之后的写入；若 unlink 后未重建，
-    保留对删除前已打开文件句柄的历史写入追溯能力。
-    """
+    """单遍前向计算文件入边每个位置所属的“删除/截断-重建”有效分代起点索引。"""
     epoch_starts: list[int] = [0] * len(candidates)
     cur_epoch_start = 0
     last_unlink_idx = -1
     for i, ev in enumerate(candidates):
-        if ev.action == "unlink":
+        if ev.action == "truncate":
+            # truncate 直接清空现有文件内容，之后的操作属于新分代
+            cur_epoch_start = i + 1
+            last_unlink_idx = -1
+        elif ev.action == "unlink":
             last_unlink_idx = i
         elif ev.action in _RECREATE_FILE_ACTIONS and last_unlink_idx >= cur_epoch_start:
             cur_epoch_start = last_unlink_idx + 1
@@ -263,95 +292,91 @@ def _backward_prune_from_poi(
     blocked_hubs: set[str],
     *,
     truncate_recreated_unlinked: bool,
-) -> tuple[list[RawEvent], int]:
-    """从告警终点 poi 沿实体时间线做单遍线性反向时序可达裁剪（零平方边展开）。"""
+) -> tuple[list[RawEvent], list[RawEvent], int]:
+    """从告警终点 poi 沿实体时间线做单遍线性反向时序可达裁剪，并保留可达文件上的重置边界事件。"""
     by_id = {ev.id: ev for ev in events}
     missing = [pid for pid in sorted(poi_ids) if pid not in by_id]
     if missing:
         raise ValueError(f"反向裁剪前缺失告警终点事件：{missing}")
 
-    incoming: dict[str, list[RawEvent]] = defaultdict(list)
+    incoming: dict[tuple[str, str], list[RawEvent]] = defaultdict(list)
     for ev in events:
         if ev.start_ns is None:
             continue
         if ev.src_entity_id in blocked_hubs or ev.dst_entity_id in blocked_hubs:
             continue
-        # unlink / chroot / umount 本身不向文件提供可供后续读取的内容载荷，
-        # 但文件实体上的 unlink 仍需记录，用于识别“删除后重新创建”的版本边界。
-        incoming[ev.dst_entity_id].append(ev)
+        incoming[ev.dst_entity_id, ev.dst_host].append(ev)
 
-    file_epoch_starts: dict[str, list[int]] = {}
-    for eid, ev_list in incoming.items():
-        ev_list.sort(key=lambda e: (e.start_ns if e.start_ns is not None else -1, e.event_id))
-        if truncate_recreated_unlinked and eid.startswith("File:"):
-            file_epoch_starts[eid] = _compute_file_epoch_starts(ev_list)
+    def time_key(ev: RawEvent) -> tuple[int, int]:
+        assert ev.start_ns is not None
+        return ev.start_ns, ev.event_id
+
+    file_epoch_starts: dict[tuple[str, str], list[int]] = {}
+    for key, ev_list in incoming.items():
+        ev_list.sort(key=time_key)
+        if truncate_recreated_unlinked and key[0].startswith("File:"):
+            file_epoch_starts[key] = _compute_file_epoch_starts(ev_list)
 
     visited: set[str] = set(poi_ids)
     pending: deque[RawEvent] = deque(by_id[pid] for pid in sorted(poi_ids))
-    # 全部实体按 (实体或文件分代起点) 维护单调递增游标，确保每条入边至多扫描一次（严格线性复杂度）。
-    non_file_cursors: dict[str, int] = {}
-    file_epoch_cursors: dict[tuple[str, int], int] = {}
-    truncated_epochs_seen: set[tuple[str, int]] = set()
+    cursors: dict[tuple[tuple[str, str], int], int] = {}
+    truncated_epochs_seen: set[tuple[tuple[str, str], int]] = set()
     unlink_truncations = 0
 
     while pending:
         current = pending.popleft()
         src_eid = current.src_entity_id
-        if src_eid in blocked_hubs:
-            continue
-        if not current.src_host:
+        if src_eid in blocked_hubs or not current.src_host:
             continue
         cur_end = current.end_ns if current.end_ns is not None else current.start_ns
         if cur_end is None:
             continue
 
-        candidates = incoming.get(src_eid)
+        key = (src_eid, current.src_host)
+        candidates = incoming.get(key)
         if not candidates:
             continue
 
-        if current.src_kind == "File" and truncate_recreated_unlinked:
-            # 二分定位 start_ns <= cur_end 的最右位置 top，再仅在所属分代区间 [ep_start, top] 推进游标。
-            lo, hi = 0, len(candidates)
-            while lo < hi:
-                mid = (lo + hi) // 2
-                ts = candidates[mid].start_ns
-                if ts is not None and ts <= cur_end:
-                    lo = mid + 1
-                else:
-                    hi = mid
-            top = lo - 1
-            if top < 0:
-                continue
-            ep_start = file_epoch_starts[src_eid][top]
-            if ep_start > 0 and (src_eid, ep_start) not in truncated_epochs_seen:
-                truncated_epochs_seen.add((src_eid, ep_start))
-                unlink_truncations += 1
-            cursor_key = (src_eid, ep_start)
-            cursor = file_epoch_cursors.get(cursor_key, ep_start)
-            while cursor <= top:
-                prev = candidates[cursor]
-                if prev.dst_host == current.src_host and prev.action not in _NON_PRODUCER_FILE_ACTIONS:
-                    if prev.id not in visited:
-                        visited.add(prev.id)
-                        pending.append(prev)
-                cursor += 1
-            if cursor > file_epoch_cursors.get(cursor_key, ep_start):
-                file_epoch_cursors[cursor_key] = cursor
-        else:
-            cursor = non_file_cursors.get(src_eid, 0)
-            while cursor < len(candidates):
-                prev = candidates[cursor]
-                if prev.start_ns is not None and prev.start_ns > cur_end:
-                    break
-                if prev.dst_host == current.src_host and prev.action not in _NON_PRODUCER_FILE_ACTIONS:
-                    if prev.id not in visited:
-                        visited.add(prev.id)
-                        pending.append(prev)
-                cursor += 1
-            non_file_cursors[src_eid] = cursor
+        cutoff = current.event_id if current.start_ns == cur_end else float("inf")
+        stop = bisect_right(candidates, (cur_end, cutoff), key=time_key)
+        if stop == 0:
+            continue
+        epochs = file_epoch_starts.get(key)
+        epoch_start = epochs[stop - 1] if epochs is not None else 0
+        cursor_key = (key, epoch_start)
+        if epoch_start > 0 and cursor_key not in truncated_epochs_seen:
+            truncated_epochs_seen.add(cursor_key)
+            unlink_truncations += 1
+        start = cursors.get(cursor_key, epoch_start)
+        if start >= stop:
+            continue
+        for index in range(start, stop):
+            prev = candidates[index]
+            if prev.action not in _NON_PRODUCER_FILE_ACTIONS and prev.id not in visited:
+                visited.add(prev.id)
+                pending.append(prev)
+        cursors[cursor_key] = stop
 
     kept = [ev for ev in events if ev.id in visited]
-    return kept, unlink_truncations
+    # 收集保留图中涉及的文件实体上的 unlink/truncate 重置边界事件（不作为生产边，仅传递分代边界给 dag.py）
+    kept_file_eids: set[str] = set()
+    for ev in kept:
+        if ev.src_kind == "File":
+            kept_file_eids.add(ev.src_entity_id)
+        if ev.dst_kind == "File":
+            kept_file_eids.add(ev.dst_entity_id)
+
+    reset_events = [
+        ev for ev in events
+        if ev.id not in visited
+        and ev.start_ns is not None
+        and ev.dst_kind == "File"
+        and ev.dst_entity_id in kept_file_eids
+        and ev.action in _FILE_RESET_ACTIONS
+        and ev.src_entity_id not in blocked_hubs
+        and ev.dst_entity_id not in blocked_hubs
+    ]
+    return kept, reset_events, unlink_truncations
 
 
 def preprocess_scenario(
@@ -359,7 +384,6 @@ def preprocess_scenario(
     *,
     config: Optional[PreprocessConfig] = None,
 ) -> PreprocessedScenario:
-    """对单个场景的事件明细执行第 1 步清洗规约与第 2 步 poi 反向线性裁剪。"""
     cfg = config or PreprocessConfig()
     poi_set = set(scenario_events.poi_events)
     if not poi_set:
@@ -367,13 +391,25 @@ def preprocess_scenario(
 
     input_events = list(scenario_events.events)
     input_confirmed = sum(1 for e in input_events if e.report_status == "confirmed")
-    input_unexcluded = sum(1 for e in input_events if e.report_status != "confirmed")
+    input_unexcluded = len(input_events) - input_confirmed
 
-    # 1. 过滤无效事件（强保护 poi_events，绝不静默丢弃告警终点）
     dropped_failed = 0
     dropped_zero_read = 0
     dropped_termination = 0
     dropped_missing_ts = 0
+    tainted_exit_procs: set[str] = set()
+    if cfg.keep_tainted_child_exit:
+        written_files = {
+            e.dst_entity_id
+            for e in input_events
+            if e.dst_kind == "File" and e.action in {"write", "create", "rename", "chmod", "link"}
+        }
+        if written_files:
+            tainted_exit_procs = {
+                e.dst_entity_id
+                for e in input_events
+                if e.src_kind == "File" and e.action in _READ_ACTIONS and e.src_entity_id in written_files
+            }
     filtered: list[RawEvent] = []
 
     for ev in input_events:
@@ -393,13 +429,13 @@ def preprocess_scenario(
                 dropped_zero_read += 1
                 continue
             if cfg.drop_termination_actions and ev.action in _TERMINATION_ACTIONS:
-                dropped_termination += 1
-                continue
+                if not (cfg.keep_tainted_child_exit and ev.action == "exit" and ev.src_entity_id in tainted_exit_procs):
+                    dropped_termination += 1
+                    continue
         filtered.append(ev)
 
     entities: dict[str, EntityAttr] = dict(scenario_events.entities)
 
-    # 2. POSIX 路径规范化（保留容器前缀与特殊文件类型）
     normalized_file_refs = 0
     if cfg.normalize_file_paths:
         norm_events: list[RawEvent] = []
@@ -426,7 +462,6 @@ def preprocess_scenario(
             norm_events.append(replace(ev, src_key=new_src_key, dst_key=new_dst_key) if changed else ev)
         filtered = norm_events
 
-    # 3. 安全 chroot 路径别名还原（仅基于事件中客观观测到的 chroot 记录）
     chroot_aliases_resolved = 0
     alias_rewrites: list[tuple[str, str, str]] = []
     if cfg.resolve_chroot_aliases:
@@ -469,7 +504,6 @@ def preprocess_scenario(
                 resolved_events.append(ev)
             filtered = resolved_events
 
-    # 4. 外部网络按方向拆分为 NetworkIn / NetworkOut（本机回环保留为 Network）
     external_net_in = 0
     external_net_out = 0
     loopback_net = 0
@@ -498,7 +532,6 @@ def preprocess_scenario(
                 split_events.append(ev)
         filtered = split_events
 
-    # 5. 收集无状态公共枢纽实体集合
     blocked_hubs: set[str] = set()
     if cfg.block_stateless_hubs:
         for ev in filtered:
@@ -509,10 +542,10 @@ def preprocess_scenario(
 
     cleaned_events = tuple(filtered)
 
-    # 6. 从 poi 反向线性时序裁剪
     unlink_truncations = 0
+    file_reset_list: list[RawEvent] = []
     if cfg.prune_backward_from_poi:
-        pruned_list, unlink_truncations = _backward_prune_from_poi(
+        pruned_list, file_reset_list, unlink_truncations = _backward_prune_from_poi(
             filtered,
             poi_set,
             blocked_hubs,
@@ -521,12 +554,11 @@ def preprocess_scenario(
     else:
         pruned_list = list(filtered)
 
-    # 裁剪 entities 字典仅保留在 cleaned_events 中出现过的实体（兼顾后续断链诊断需要）
     used_eids = {ev.src_entity_id for ev in cleaned_events} | {ev.dst_entity_id for ev in cleaned_events}
     pruned_entities = {eid: ent for eid, ent in entities.items() if eid in used_eids}
 
     pruned_confirmed = sum(1 for e in pruned_list if e.report_status == "confirmed")
-    pruned_unexcluded = sum(1 for e in pruned_list if e.report_status != "confirmed")
+    pruned_unexcluded = len(pruned_list) - pruned_confirmed
 
     stats = PreprocessStats(
         input_events=len(input_events),
@@ -544,6 +576,7 @@ def preprocess_scenario(
         loopback_net_events=loopback_net,
         stateless_hub_blocked_entities=len(blocked_hubs),
         unlink_truncations=unlink_truncations,
+        file_reset_markers_kept=len(file_reset_list),
         dropped_unreachable_from_poi=len(cleaned_events) - len(pruned_list),
         input_confirmed_events=input_confirmed,
         pruned_confirmed_events=pruned_confirmed,
@@ -560,5 +593,6 @@ def preprocess_scenario(
         entities=pruned_entities,
         blocked_hub_entity_ids=frozenset(blocked_hubs),
         stats=stats,
+        file_reset_events=tuple(file_reset_list),
         alias_rewrites=tuple(alias_rewrites),
     )

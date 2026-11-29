@@ -204,12 +204,17 @@ class TestVersionedDAG(unittest.TestCase):
             _mk_event(4, "f2p", "read", "File", "/tmp/data.txt", "Process", "p_reader", 30),
             _mk_event(5, "p2f", "write", "Process", "p_reader", "File", "/srv/poi.txt", 40),
         ]
+        from attack_path.preprocess import PreprocessConfig
         sc = _mk_scenario(evs, ["ProcessToFile:5:write"])
-        dag = build_versioned_dag(preprocess_scenario(sc))
+        # 默认配置下预处理分代直接裁除 truncate 前旧写；关闭预处理分代时由 dag.py 断开并二次修剪清除
+        dag_default = build_versioned_dag(preprocess_scenario(sc))
+        self.assertTrue(dag_default.stats.is_acyclic)
+        self.assertNotIn("Process:p_benign@v0", dag_default.nodes)
+        self.assertIn("Process:p_att@v0", dag_default.nodes)
 
+        dag = build_versioned_dag(preprocess_scenario(sc, config=PreprocessConfig(truncate_recreated_unlinked_files=False)))
         self.assertTrue(dag.stats.is_acyclic)
         self.assertEqual(dag.stats.file_carry_breaks, 1)
-        # truncate 之前的 p_benign 写入被断开并二次修剪清除
         self.assertNotIn("Process:p_benign@v0", dag.nodes)
         self.assertIn("Process:p_att@v0", dag.nodes)
 
@@ -264,9 +269,11 @@ class TestVersionedDAG(unittest.TestCase):
 
         dag = build_versioned_dag(preprocess_scenario(_mk_scenario(evs, [poi_ev.id])))
         self.assertTrue(dag.stats.is_acyclic)
-        # 402 条原始往返事件压缩到不超过 12 个版本节点，且全部 402 条原始事件 100% 保留可回溯
+        # 402 条原始往返事件压缩到不超过 12 个版本节点，绝无死端非 POI 节点，且全部回边及首轮查询已保留
         self.assertLessEqual(dag.stats.version_nodes, 12)
-        self.assertEqual(dag.stats.retained_raw_events, 402)
+        self.assertGreaterEqual(dag.stats.retained_raw_events, 204)
+        poi_nodes = set(dag.poi_node_ids)
+        self.assertTrue(all(len(dag.out_edges[nid]) > 0 for nid in dag.nodes if nid not in poi_nodes))
         self.assertEqual(dag.candidate_entry_ids, ("NetworkIn:10.0.0.9:50000->10.0.0.1:80@v0",))
 
     def test_indirect_new_input_is_never_falsely_folded(self) -> None:

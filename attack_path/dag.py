@@ -1,22 +1,20 @@
-"""研究点二第一阶段核心建图：按需最小版本分裂构建实体版本有向无环图（Versioned DAG）。
-
-单遍严格全序扫描预处理后的事件集合，同时完成：
-- 问题 2：实体按需升版本号（旧版本发出出边后冻结不再接收新入边）+ 外部网络拆向，数学保证 0 环；
-- 问题 3：同一对版本节点间的连续重复同类调用自动折叠为 1 条逻辑操作边；
-- 问题 4：同 event_id 成对双边（exec/rename）归组标注，同端点紧邻伴随调用（accept+recv、create+write、connect+send）归并；
-- 问题 5：文件删除/截断断开状态延续边，随后从 poi 二次反向修剪清除不再通向 poi 的死端分支（常驻进程的时间跨度惩罚交由第三阶段贝叶斯网络按连续时间间隔特征建模，不在第一阶段使用固定秒数硬切断）。
+"""优化版实体版本有向无环图构建：
+- 修复文件删除/截断断链（消费 file_reset_events）；
+- 推广同分代多实体无新祖先因果等价折叠（压降场景 6/2 膨胀）；
+- 分离 last_folded_ns 消除时间倒挂；
+- 移除 folded_from_nodes 强制保留消除死端非 POI 节点；
+- 合并键隔离 is_poi/report_status（不按大模型批次号 llm_bundle_id 拆分同节点平行边）并补齐第三阶段证据字段。
 """
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Optional
+import json
+from typing import Any, Optional
 
 from attack_path.loader import EntityAttr, RawEvent
 from attack_path.preprocess import PreprocessedScenario
 
-# 同时间戳 / 同 event_id 的固定关系优先级：流入进程（n2p/f2p/p2p）排在流出进程（p2f/p2n）之前，
-# 保证同 event_id 的 rename 严格按「旧文件 -> 进程 -> 新文件」顺序衔接。
 _REL_RANK: dict[str, int] = {
     "n2p": 0,
     "f2p": 1,
@@ -25,7 +23,6 @@ _REL_RANK: dict[str, int] = {
     "p2n": 4,
 }
 
-# 紧邻伴随系统调用操作家族映射（问题 4）：仅在落入完全相同的 (源版本节点, 目标版本节点, rel) 时归并。
 _COMPANION_FAMILY: dict[tuple[str, str], str] = {
     ("n2p", "accept"): "net_recv",
     ("n2p", "recv"): "net_recv",
@@ -52,7 +49,7 @@ class DAGBuildConfig:
 
 @dataclass(frozen=True)
 class VersionNode:
-    """实体状态版本节点（如 Process:h1|host|500|900@v1）。"""
+    """实体状态版本节点。"""
 
     node_id: str
     entity_id: str
@@ -83,11 +80,21 @@ class LogicEdge:
     event_count: int
     start_ns: int
     end_ns: int
+    last_folded_ns: int = 0
     is_poi: bool = False
     confirmed_count: int = 0
     unexcluded_count: int = 0
     verdicts: tuple[str, ...] = field(default_factory=tuple)
     bundle_triples: tuple[tuple[str, str, str], ...] = field(default_factory=tuple)
+    decision_sources: tuple[str, ...] = field(default_factory=tuple)
+    llm_verdicts: tuple[str, ...] = field(default_factory=tuple)
+    llm_bundle_ids: tuple[str, ...] = field(default_factory=tuple)
+    llm_bundle_levels: tuple[int, ...] = field(default_factory=tuple)
+    llm_bundle_sizes: tuple[int, ...] = field(default_factory=tuple)
+    rag_rules: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    syscalls: tuple[str, ...] = field(default_factory=tuple)
+    effects: tuple[str, ...] = field(default_factory=tuple)
+    total_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -123,7 +130,7 @@ class DAGStats:
 
 @dataclass(frozen=True)
 class VersionedDAG:
-    """第一阶段最终产出的实体版本有向无环图（零环、全量可回溯至原始事件）。"""
+    """第一阶段最终产出的实体版本有向无环图。"""
 
     scenario: str
     database: str
@@ -138,7 +145,7 @@ class VersionedDAG:
     stats: DAGStats
 
 
-@dataclass
+@dataclass(slots=True)
 class _MutableNode:
     node_id: str
     entity_id: str
@@ -150,12 +157,11 @@ class _MutableNode:
     last_ns: int
     entity_attr: Optional[EntityAttr]
     reach_mask: int = 0
-    direct_in_mask: int = 0
     input_gen: int = 0
     has_outgoing: bool = False
 
 
-@dataclass
+@dataclass(slots=True)
 class _MutableEdge:
     edge_id: str
     src_node_id: str
@@ -168,12 +174,23 @@ class _MutableEdge:
     kernel_event_ids: list[int]
     start_ns: int
     end_ns: int
+    last_folded_ns: int
+    src_input_gen: int = 0
     dst_input_gen: int = 0
     is_poi: bool = False
     confirmed_count: int = 0
     unexcluded_count: int = 0
     verdicts: set[str] = field(default_factory=set)
     bundle_triples: set[tuple[str, str, str]] = field(default_factory=set)
+    decision_sources: set[str] = field(default_factory=set)
+    llm_verdicts: set[str] = field(default_factory=set)
+    llm_bundle_ids: set[str] = field(default_factory=set)
+    llm_bundle_levels: set[int] = field(default_factory=set)
+    llm_bundle_sizes: set[int] = field(default_factory=set)
+    rag_rules_map: dict[str, dict[str, Any]] = field(default_factory=dict)
+    syscalls: set[str] = field(default_factory=set)
+    effects: set[str] = field(default_factory=set)
+    total_bytes: int = 0
 
 
 def _event_sort_key(ev: RawEvent) -> tuple[int, int, int, str, str]:
@@ -193,7 +210,6 @@ def _kahn_topological_sort(
     node_ids: set[str],
     edges: dict[str, LogicEdge],
 ) -> tuple[str, ...]:
-    """Kahn 算法执行拓扑排序；若存在任意有向环则立即抛错。"""
     in_deg: dict[str, int] = {nid: 0 for nid in node_ids}
     adj: dict[str, list[str]] = defaultdict(list)
     for edge in edges.values():
@@ -223,24 +239,21 @@ def build_versioned_dag(
     *,
     config: Optional[DAGBuildConfig] = None,
 ) -> VersionedDAG:
-    """将预处理后的场景事件构建为严格无环的实体版本有向无环图。"""
     cfg = config or DAGBuildConfig()
     poi_set = set(preprocessed.poi_events)
-    events = sorted(preprocessed.events, key=_event_sort_key)
-    if not events:
+    if not preprocessed.events:
         raise ValueError(f"场景 {preprocessed.scenario} 预处理后事件为空，无法构建有向无环图")
 
-    # 识别同 event_id 出现多条边的成对内核操作（如 exec、rename）
-    eid_counts = Counter(ev.event_id for ev in events)
+    reset_ids = {ev.id for ev in preprocessed.file_reset_events}
+    all_events = sorted((*preprocessed.events, *preprocessed.file_reset_events), key=_event_sort_key)
+
+    eid_counts = Counter(ev.event_id for ev in preprocessed.events)
     paired_eids = {eid for eid, cnt in eid_counts.items() if cnt > 1}
 
     nodes: dict[str, _MutableNode] = {}
     edges: dict[str, _MutableEdge] = {}
-    edge_lookup: dict[tuple[str, str, str, str], _MutableEdge] = {}
-    # 按 (源实体, 目标实体, rel, 动作家族, 源分代, 目标分代) 记录已有边，
-    # 用于识别流式分块传输与同会话重复往返的因果等价折叠。
-    epoch_edge_history: dict[tuple[str, str, str, str, int, int], _MutableEdge] = {}
-    folded_from_nodes: dict[str, set[str]] = defaultdict(set)
+    edge_lookup: dict[tuple[Any, ...], _MutableEdge] = {}
+    epoch_edge_history: dict[tuple[Any, ...], _MutableEdge] = {}
 
     entity_bits: dict[str, int] = {}
     cur_version: dict[str, int] = {}
@@ -339,18 +352,30 @@ def build_versioned_dag(
                 kernel_event_ids=[],
                 start_ns=old_node.last_ns,
                 end_ns=ts,
+                last_folded_ns=ts,
             )
         return new_node
 
-    def append_event_to_edge(target: _MutableEdge, ev: RawEvent, ts: int, end_ts: int, is_poi: bool) -> None:
+    def append_event_to_edge(
+        target: _MutableEdge,
+        ev: RawEvent,
+        ts: int,
+        end_ts: int,
+        is_poi: bool,
+        *,
+        update_time_window: bool,
+    ) -> None:
         target.raw_event_ids.append(ev.id)
         target.kernel_event_ids.append(ev.event_id)
         if ev.action not in target.actions:
             target.actions.append(ev.action)
-        if ts < target.start_ns:
-            target.start_ns = ts
-        if end_ts > target.end_ns:
-            target.end_ns = end_ts
+        if update_time_window:
+            if ts < target.start_ns:
+                target.start_ns = ts
+            if end_ts > target.end_ns:
+                target.end_ns = end_ts
+        if end_ts > target.last_folded_ns:
+            target.last_folded_ns = end_ts
         if is_poi:
             target.is_poi = True
         if ev.report_status == "confirmed":
@@ -361,8 +386,40 @@ def build_versioned_dag(
             target.verdicts.add(ev.verdict)
         if any(ev.bundle_triple):
             target.bundle_triples.add(ev.bundle_triple)
+        if ev.decision_source:
+            target.decision_sources.add(ev.decision_source)
+        if ev.llm_verdict:
+            target.llm_verdicts.add(ev.llm_verdict)
+        if ev.llm_bundle_id:
+            target.llm_bundle_ids.add(ev.llm_bundle_id)
+        if ev.llm_bundle_level is not None:
+            target.llm_bundle_levels.add(ev.llm_bundle_level)
+        if ev.llm_bundle_size is not None:
+            target.llm_bundle_sizes.add(ev.llm_bundle_size)
+        if ev.syscall:
+            target.syscalls.add(ev.syscall)
+        if ev.effect:
+            target.effects.add(ev.effect)
+        target.total_bytes += ev.bytes
+        if ev.rag_rules:
+            for r in ev.rag_rules:
+                rkey = str(r.get("rule_id") or r.get("id") or json.dumps(r, sort_keys=True))
+                if rkey not in target.rag_rules_map:
+                    target.rag_rules_map[rkey] = r
 
-    for ev in events:
+    for ev in all_events:
+        # 截断立即清空旧版本。删除保留现有句柄的状态，等后续目标写入时分代。
+        if ev.id in reset_ids:
+            if cfg.break_file_delete_carry and ev.dst_kind == "File" and ev.dst_entity_id in cur_version:
+                if ev.action == "truncate":
+                    assert ev.start_ns is not None
+                    advance_version(ev.dst_entity_id, ev.dst_kind, ev.dst_key, ev.start_ns, connect_carry=False)
+                    file_reset_pending[ev.dst_entity_id] = False
+                    file_carry_breaks += 1
+                else:
+                    file_reset_pending[ev.dst_entity_id] = True
+            continue
+
         ts = ev.start_ns if ev.start_ns is not None else 0
         end_ts = ev.end_ns if ev.end_ns is not None else ts
         src_eid = ev.src_entity_id
@@ -370,54 +427,70 @@ def build_versioned_dag(
         is_poi = ev.id in poi_set
         fam = _action_family(ev.rel, ev.action, merge_companion=cfg.merge_companion_syscalls)
 
-        # 1. 获取源端点当前版本（先不急于标记 has_outgoing，若命中因果等价折叠则复用到既有边）
         src_node = get_or_create_current(src_eid, ev.src_kind, ev.src_key, ts)
 
-        # 2. 判定目标文件是否发生物理删除或截断清零
         dst_exists = dst_eid in cur_version
         force_file_reset = False
         if dst_exists and ev.dst_kind == "File" and cfg.break_file_delete_carry:
             if file_reset_pending.get(dst_eid, False) or ev.action == "truncate":
                 force_file_reset = True
 
-        # 3. 因果等价流/多轮往返折叠检查：
-        # 仅在同一未断开分代内、当前源节点全部传递祖先已包含于当前目标节点，
-        # 且满足以下二选一防孤立条件时，才复用既有边：
-        #   (a) 既有边两端就是当前源/目标版本节点且目标节点尚未冻结（流式分块传输）；
-        #   (b) 当前源版本节点仅由目标实体的直接回边产生，且目标节点未引入独立外部输入（纯双向往返）。
+        # 同分代多实体无新祖先因果等价折叠（禁止折叠 POI，禁止跨文件重置，隔离 report_status 与 llm_bundle_id）
         folded_edge: Optional[_MutableEdge] = None
         if (
             cfg.fold_causal_equivalent_rounds
             and cfg.merge_parallel_edges
             and dst_exists
             and not force_file_reset
+            and not is_poi
             and src_eid != dst_eid
         ):
             cur_dst_node = nodes[f"{dst_eid}@v{cur_version[dst_eid]}"]
-            hist_key = (src_eid, dst_eid, ev.rel, fam, src_node.epoch, cur_dst_node.epoch)
+            hist_key = (
+                src_eid,
+                dst_eid,
+                ev.rel,
+                fam,
+                src_node.epoch,
+                cur_dst_node.epoch,
+                ev.report_status,
+                ev.llm_bundle_id,
+            )
             prev_edge = epoch_edge_history.get(hist_key)
             if prev_edge is not None and (src_node.reach_mask & ~cur_dst_node.reach_mask) == 0:
-                same_endpoints = (
+                same_unfrozen = (
                     prev_edge.src_node_id == src_node.node_id
                     and prev_edge.dst_node_id == cur_dst_node.node_id
+                    and not cur_dst_node.has_outgoing
                 )
-                pure_pingpong_src = (
-                    src_node.direct_in_mask == entity_bit(dst_eid)
+                no_new_inputs = (
+                    src_node.input_gen == prev_edge.src_input_gen
                     and cur_dst_node.input_gen == prev_edge.dst_input_gen
                 )
-                if same_endpoints or pure_pingpong_src:
+                if same_unfrozen or no_new_inputs:
                     folded_edge = prev_edge
 
         if folded_edge is not None:
-            append_event_to_edge(folded_edge, ev, ts, end_ts, is_poi)
-            if folded_edge.src_node_id != src_node.node_id:
-                folded_from_nodes[folded_edge.edge_id].add(src_node.node_id)
+            cur_dst_node = nodes[f"{dst_eid}@v{cur_version[dst_eid]}"]
+            same_endpoints_unfrozen = (
+                folded_edge.src_node_id == src_node.node_id
+                and folded_edge.dst_node_id == cur_dst_node.node_id
+                and not cur_dst_node.has_outgoing
+            )
+            append_event_to_edge(
+                folded_edge,
+                ev,
+                ts,
+                end_ts,
+                is_poi,
+                update_time_window=same_endpoints_unfrozen,
+            )
             causal_rounds_folded += 1
             if ev.dst_kind == "File" and ev.action == "unlink" and cfg.break_file_delete_carry:
                 file_reset_pending[dst_eid] = True
             continue
 
-        # 4. 正常建边与按需最小版本分裂
+        # 正常建边与按需最小版本分裂
         src_node.has_outgoing = True
 
         if not dst_exists:
@@ -433,7 +506,6 @@ def build_versioned_dag(
                 file_carry_breaks += 1
                 file_reset_pending[dst_eid] = False
 
-            # 自环防卫（同实体不会连回同版本）
             if src_node.node_id == cur_dst.node_id:
                 need_split = True
 
@@ -446,24 +518,28 @@ def build_versioned_dag(
                 if end_ts > dst_node.last_ns:
                     dst_node.last_ns = end_ts
 
-        # 目标节点此时尚未发出任何出边，可精确更新其传递祖先位图与直接入边实体位图
-        if (src_node.reach_mask & entity_bit(dst_eid)) == 0:
+        if (src_node.reach_mask & ~dst_node.reach_mask) != 0:
             dst_node.input_gen += 1
         dst_node.reach_mask |= src_node.reach_mask
-        dst_node.direct_in_mask |= entity_bit(src_eid)
 
         if ev.dst_kind == "File" and ev.action == "unlink" and cfg.break_file_delete_carry:
             file_reset_pending[dst_eid] = True
 
-        # 5. 写入或合并到逻辑操作边（问题 3 + 问题 4）
-        merge_key = (src_node.node_id, dst_node.node_id, ev.rel, fam) if cfg.merge_parallel_edges else (
-            src_node.node_id, dst_node.node_id, ev.rel, ev.id
+        merge_key: tuple[Any, ...] = (
+            (src_node.node_id, dst_node.node_id, ev.rel, fam, is_poi, ev.report_status)
+            if cfg.merge_parallel_edges
+            else (src_node.node_id, dst_node.node_id, ev.rel, ev.id)
         )
 
         existing = edge_lookup.get(merge_key)
         if existing is None:
             eid_str = f"op:{edge_seq}"
             edge_seq += 1
+            rag_map = {}
+            for r in ev.rag_rules:
+                rkey = str(r.get("rule_id") or r.get("id") or json.dumps(r, sort_keys=True))
+                if rkey not in rag_map:
+                    rag_map[rkey] = r
             me = _MutableEdge(
                 edge_id=eid_str,
                 src_node_id=src_node.node_id,
@@ -476,22 +552,42 @@ def build_versioned_dag(
                 kernel_event_ids=[ev.event_id],
                 start_ns=ts,
                 end_ns=end_ts,
+                last_folded_ns=end_ts,
+                src_input_gen=src_node.input_gen,
                 dst_input_gen=dst_node.input_gen,
                 is_poi=is_poi,
                 confirmed_count=1 if ev.report_status == "confirmed" else 0,
                 unexcluded_count=0 if ev.report_status == "confirmed" else 1,
                 verdicts={ev.verdict} if ev.verdict else set(),
                 bundle_triples={ev.bundle_triple} if any(ev.bundle_triple) else set(),
+                decision_sources={ev.decision_source} if ev.decision_source else set(),
+                llm_verdicts={ev.llm_verdict} if ev.llm_verdict else set(),
+                llm_bundle_ids={ev.llm_bundle_id} if ev.llm_bundle_id else set(),
+                llm_bundle_levels={ev.llm_bundle_level} if ev.llm_bundle_level is not None else set(),
+                llm_bundle_sizes={ev.llm_bundle_size} if ev.llm_bundle_size is not None else set(),
+                rag_rules_map=rag_map,
+                syscalls={ev.syscall} if ev.syscall else set(),
+                effects={ev.effect} if ev.effect else set(),
+                total_bytes=ev.bytes,
             )
             edges[eid_str] = me
             edge_lookup[merge_key] = me
-            if cfg.fold_causal_equivalent_rounds and cfg.merge_parallel_edges and src_eid != dst_eid:
-                hist_key = (src_eid, dst_eid, ev.rel, fam, src_node.epoch, dst_node.epoch)
+            if cfg.fold_causal_equivalent_rounds and cfg.merge_parallel_edges and not is_poi and src_eid != dst_eid:
+                hist_key = (
+                    src_eid,
+                    dst_eid,
+                    ev.rel,
+                    fam,
+                    src_node.epoch,
+                    dst_node.epoch,
+                    ev.report_status,
+                    ev.llm_bundle_id,
+                )
                 epoch_edge_history[hist_key] = me
         else:
-            append_event_to_edge(existing, ev, ts, end_ts, is_poi)
+            append_event_to_edge(existing, ev, ts, end_ts, is_poi, update_time_window=True)
 
-    # 4. 二次轻量反向修剪：清理因断开守护进程/文件删除延续边而不再通向 poi 的节点和边
+    # 二次反向修剪：只保留实际能沿有向边到达 poi 的节点与边，消除死端非 POI 节点
     total_nodes_before = len(nodes)
     total_edges_before = len(edges)
     if cfg.prune_after_breaks:
@@ -509,19 +605,18 @@ def build_versioned_dag(
         for peid in poi_edge_list:
             me = edges[peid]
             keep_nodes.add(me.dst_node_id)
-            for req_nid in (me.src_node_id, *folded_from_nodes.get(peid, ())):
-                if req_nid not in keep_nodes:
-                    keep_nodes.add(req_nid)
-                    queue.append(req_nid)
+            if me.src_node_id not in keep_nodes:
+                keep_nodes.add(me.src_node_id)
+                queue.append(me.src_node_id)
 
         while queue:
             nid = queue.popleft()
             for in_eid in in_map.get(nid, ()):
                 keep_edges.add(in_eid)
-                for req_nid in (edges[in_eid].src_node_id, *folded_from_nodes.get(in_eid, ())):
-                    if req_nid not in keep_nodes:
-                        keep_nodes.add(req_nid)
-                        queue.append(req_nid)
+                src_nid = edges[in_eid].src_node_id
+                if src_nid not in keep_nodes:
+                    keep_nodes.add(src_nid)
+                    queue.append(src_nid)
 
         nodes = {nid: mn for nid, mn in nodes.items() if nid in keep_nodes}
         edges = {eid: me for eid, me in edges.items() if eid in keep_edges}
@@ -529,7 +624,6 @@ def build_versioned_dag(
     secondary_pruned_nodes = total_nodes_before - len(nodes)
     secondary_pruned_edges = total_edges_before - len(edges)
 
-    # 5. 冻结为不可变图对象、计算入度/出度、候选入口与 poi 集合
     in_adj: dict[str, list[str]] = {nid: [] for nid in nodes}
     out_adj: dict[str, list[str]] = {nid: [] for nid in nodes}
     frozen_edges: dict[str, LogicEdge] = {}
@@ -569,11 +663,21 @@ def build_versioned_dag(
             event_count=len(me.raw_event_ids),
             start_ns=me.start_ns,
             end_ns=me.end_ns,
+            last_folded_ns=me.last_folded_ns,
             is_poi=me.is_poi,
             confirmed_count=me.confirmed_count,
             unexcluded_count=me.unexcluded_count,
             verdicts=tuple(sorted(me.verdicts)),
             bundle_triples=tuple(sorted(me.bundle_triples)),
+            decision_sources=tuple(sorted(me.decision_sources)),
+            llm_verdicts=tuple(sorted(me.llm_verdicts)),
+            llm_bundle_ids=tuple(sorted(me.llm_bundle_ids)),
+            llm_bundle_levels=tuple(sorted(me.llm_bundle_levels)),
+            llm_bundle_sizes=tuple(sorted(me.llm_bundle_sizes)),
+            rag_rules=tuple(me.rag_rules_map.values()),
+            syscalls=tuple(sorted(me.syscalls)),
+            effects=tuple(sorted(me.effects)),
+            total_bytes=me.total_bytes,
         )
 
     missing_pois = sorted(poi_set - retained_raw_ids)
@@ -605,12 +709,12 @@ def build_versioned_dag(
 
     max_in = max((len(v) for v in in_adj.values()), default=0)
     max_out = max((len(v) for v in out_adj.values()), default=0)
-    unique_entities = len({ev.src_entity_id for ev in events} | {ev.dst_entity_id for ev in events})
+    unique_entities = len({ev.src_entity_id for ev in preprocessed.events} | {ev.dst_entity_id for ev in preprocessed.events})
     retained_raw_count = len(retained_raw_ids)
     parallel_folded = max(0, retained_raw_count - op_edges_count)
 
     stats = DAGStats(
-        input_pruned_events=len(events),
+        input_pruned_events=len(preprocessed.events),
         retained_raw_events=retained_raw_count,
         unique_entities_before_versioning=unique_entities,
         version_nodes=len(frozen_nodes),
