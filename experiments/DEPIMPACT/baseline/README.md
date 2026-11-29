@@ -7,10 +7,10 @@
 
 ProGQL 查询语言层（语法/解析器/AST 构建器）已从本仓库删除，`main/Main.java` 因仍引用
 已删除的解析器而无法编译。`BaselineRunner` 以**程序化构造** gql AST 对象的方式驱动剩余
-引擎（Neo4jServerTraversal + GQLBackwardPropagate + 图操作），逐阶段复现查询文件描述的
+引擎（TSGTraversal 直读 `.tsg` + GQLBackwardPropagate + 图操作，全程零 Neo4j），逐阶段复现查询文件描述的
 流程：
 
-1. 定位 POI（`NetworkEvent{optype:"write"}` 写往外传地址，映射到 Neo4j 的
+1. 定位 POI（`NetworkEvent{optype:"write"}` 写往外传地址，映射到 TSG2 的
    `p2n {syscall:"write"}`）并以因果约束
    `r.starttime<max(collect(vout IN out(v) | vout.endtime))` 反向遍历 → `b_raw`
 2. `CausalityPreserve.mergeEdgeFallInTheRange2(10.0)` 因果窗口边合并 → `b_cpr`
@@ -32,37 +32,32 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
 # （POI 没有默认值，必须显式给；各场景的 POI 见 attack_graph/config/scenarios.json）
 ```
 
-- 数据源：**Neo4j 服务器**（parser 导入的溯源图；`bolt://localhost:7687/neo4j`，
-  连接参数取自环境变量或仓库根 `.env` 的 `NEO4J_URI` / `NEO4J_USER` /
-  `NEO4J_PASSWORD` / `NEO4J_DATABASE`，不硬编码）。`dbName` 参数仅作为场景名写入
-  产物的 `meta.scenario`；图库本身由 `NEO4J_DATABASE` 决定。
+- 数据源：**单文件 `.tsg`（`TSG2`）全属性溯源图索引**（全程零 Neo4j，无需启动数据库
+  或配置 `.env`）。通过 `--tsg <路径>` 显式指定，省略时默认按场景名自动解析仓库根
+  `graphs/<场景名>.tsg`。
 - POI 参数（没有默认值，必须显式给）：`--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport/--poi-optype`
   描述 Network POI；`--poi-file <绝对路径>` 切换为 File POI
   （`(p:Process)-[st:FileEvent{optype:"..."}]->(f:File{name:"..."})`），
   `name` 经兼容层映射到 `File.path`。入口限额默认 5，用 `--entry-limit N` 覆盖。
   各场景的 POI 见 `attack_graph/config/scenarios.json`。
-- 场景范围：当前十场景各自一个独立库（前缀 `attack-`，命名约定见根 AGENTS.md），
-  跑某个场景时用 `NEO4J_DATABASE` 指向对应场景库，并用 `run-baseline.sh` 的场景名与
-  产物目录参数区分场景；产物落 `output/engine-baseline/<场景>/`（`baseline.json` +
-  `groundtruth-eval.txt`）。流程与对比方法不变，但不同场景的基线产物之间不可比。
+- 场景范围：当前十场景各自对应一个单文件索引 `graphs/<场景名>.tsg`（可通过 `--tsg`
+  显式覆盖），并用 `run-baseline.sh` 的场景名与产物目录参数区分场景；产物落
+  `output/engine-baseline/<场景>/`（`baseline.json` + `groundtruth-eval.txt`）。
   当前只处理单次 capture 的单主机图；跨主机横向移动需要额外的网络端点对齐，不在本系统自动闭环内。
-- 顶点 id：Neo4j 图没有数字顶点 id，`Neo4jNodeRegistry` 在启动时按
-  （标签, MERGE 键）升序枚举全部顶点分配 1..N，同一份库内容在任何机器上得到相同
-  id，保证产物可复现。
+- 顶点 id：`TSG2` 顶点目录按 `(kind_code: Process/File/Network, key)` 严格升序存储，
+  `TSGNodeRegistry` 直接以 `vid + 1` 分配 `1..N` 的确定性数字 id，保证同一份 `.tsg`
+  文件在任意机器上得到完全一致的产物。
 - 事件语义映射：五种方向化关系 p2p/p2f/f2p/p2n/n2p 与查询侧别名
-  （`optype→syscall`、`amount→bytes`）对应，由 `Neo4jServerTraversal` 兼容层翻译；
-  Network 顶点的 ip 属性（lip/lport/rip/rport）不带 `/32` cidr 后缀，匹配时自动剥离。
+  （`optype→syscall`、`amount→bytes`）对应，由 `TSGTraversal` 兼容层映射；
+  Network 顶点的 ip 属性不带 `/32` 或 `/128` cidr 后缀，匹配时自动剥离。
 - 入口排名权重通过 `-Dprogql.llm.config` 指向 `baseline/progql-llm.properties`
   （impact 0.55 / time 0.45）固定，与运行目录无关；取值以该配置文件为准。
 - 产物：`output/engine-baseline/<outDir>/baseline.json`（该目录被 `.gitignore` 忽略，
   不随仓库版本化，跨机器需手动保留）。
-- 依赖：JDK 17+ 与本机 `~/.m2/repository` 中的依赖 jar（清单见脚本内 `CP`；
-  Bolt 驱动 neo4j-java-driver 4.1.1 必须排在嵌入式 neo4j-3.5.11 jar 之前，
-  并补充 reactive-streams 与 netty 运行时）。
-- 编译方式：javac 直接编译 `src/main/java` 全部源码**排除** `main/Main.java` 与
-  `traversal/neo4j/BreadthFirstIterator.java`（与 pom 的编译排除一致），并加入
-  `stub/main/Main.java`（提供引擎读取的 `Main.poiEdge/getNodeById` 等静态成员的
-  编译桩）与本运行器。
+- 依赖：JDK 17+ 与本机 `~/.m2/repository` 中的 12 个非 Neo4j 依赖 jar（清单见脚本内 `CP`，
+  已移除全部 Neo4j/Netty/reactive-streams 依赖，Linux/Windows 跨平台自适应类路径分隔符）。
+- 编译方式：`javac` 直接编译 `src/main/java` 全部源码与 `baseline/BaselineRunner.java`
+  （旧 Neo4j 源码已完全移除，无需任何编译排除或 Neo4j 依赖 jar）。
 
 ## 产物与对比方法
 

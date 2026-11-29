@@ -12,8 +12,6 @@ import model.POIEdge;
 import model.PoiEventInfo;
 import model.ProcessEntity;
 import org.jgrapht.graph.DirectedPseudograph;
-import org.neo4j.graphdb.Node;
-import traversal.neo4j.Neo4jTraversal;
 import util.GraphOperations;
 
 /**
@@ -45,33 +43,6 @@ public class Main {
       return entry == null ? 0.0 : entry.getReputation();
    }
 
-   public static EntityNode getEntityNode(Node n) {
-      EntityNode node = null;
-      if (n.hasLabel(Neo4jTraversal.MyLabel.File)) {
-         FileEntity f = new FileEntity("", "", n.getProperty("name").toString(), (Long)n.getProperty("id"), n.getProperty("hostname").toString(), "");
-         node = new EntityNode(f);
-      } else if (n.hasLabel(Neo4jTraversal.MyLabel.Process)) {
-         String exePath = n.getProperty("exename").toString();
-         String reducedExepath = !exePath.isEmpty() && exePath.contains(" ") ? exePath.substring(0, exePath.indexOf(" ")) : exePath;
-         ProcessEntity p = new ProcessEntity(
-            n.getProperty("pid").toString(), "", "", "", "", (Long)n.getProperty("id"), reducedExepath, n.getProperty("hostname").toString(), "", 0L, "", ""
-         );
-         node = new EntityNode(p);
-      } else if (n.hasLabel(Neo4jTraversal.MyLabel.Network)) {
-         NetworkEntity network = new NetworkEntity(
-            n.hasProperty("srcip") ? n.getProperty("srcip").toString() : "",
-            n.hasProperty("dstip") ? n.getProperty("dstip").toString() : "",
-            n.hasProperty("srcport") ? n.getProperty("srcport").toString() : "",
-            n.hasProperty("dstport") ? n.getProperty("dstport").toString() : "",
-            (Long)n.getProperty("id"),
-            n.getProperty("hostname").toString(),
-            ""
-         );
-         node = new EntityNode(network);
-      }
-
-      return node;
-   }
 
    public static EntityNode getNodeById(int id, Connection conn) {
       EntityNode node = null;

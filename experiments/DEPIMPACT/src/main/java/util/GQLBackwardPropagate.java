@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,10 +35,10 @@ import org.junit.Assert;
 
 public class GQLBackwardPropagate {
    DirectedPseudograph<EntityNode, EventEdge> graph;
-   Map<Long, Double> weights = new HashMap<>();
-   Map<Long, Double> timeWeights = new HashMap<>();
-   Map<Long, Double> amountWeights = new HashMap<>();
-   Map<Long, Double> structureWeights = new HashMap<>();
+   Map<EventEdge, Double> weights = new IdentityHashMap<>();
+   Map<EventEdge, Double> timeWeights = new IdentityHashMap<>();
+   Map<EventEdge, Double> amountWeights = new IdentityHashMap<>();
+   Map<EventEdge, Double> structureWeights = new IdentityHashMap<>();
    Edge myEdge;
    POIEdge poiEdge;
    Set<String> seedSources;
@@ -168,7 +169,7 @@ public class GQLBackwardPropagate {
       return result;
    }
 
-   private void preprocessWeights(Map<Long, Double> weights, boolean normalizeByOutEdges) {
+   private void preprocessWeights(Map<EventEdge, Double> weights, boolean normalizeByOutEdges) {
       if (normalizeByOutEdges) {
          this.normalizeWeightsByOutEdges(weights);
       } else {
@@ -176,55 +177,55 @@ public class GQLBackwardPropagate {
       }
    }
 
-   private void normalizeWeightsByOutEdges(Map<Long, Double> weights) {
+   private void normalizeWeightsByOutEdges(Map<EventEdge, Double> weights) {
       for (EntityNode n : this.graph.vertexSet()) {
          Set<EventEdge> outgoing = this.graph.outgoingEdgesOf(n);
          double weightTotal = 0.0;
 
          for (EventEdge out : outgoing) {
-            weightTotal += weights.get(out.id);
+            weightTotal += weights.getOrDefault(out, 0.0);
          }
 
          if (weightTotal > Double.MIN_VALUE) {
             for (EventEdge out : outgoing) {
-               double normalizedWeight = weights.get(out.id) / weightTotal;
-               weights.put(out.id, normalizedWeight);
+               double normalizedWeight = weights.getOrDefault(out, 0.0) / weightTotal;
+               weights.put(out, normalizedWeight);
             }
          }
       }
    }
 
-   private void normalizeWeightsByInEdges(Map<Long, Double> weights) {
+   private void normalizeWeightsByInEdges(Map<EventEdge, Double> weights) {
       for (EntityNode n : this.graph.vertexSet()) {
          Set<EventEdge> incoming = this.graph.incomingEdgesOf(n);
          double weightTotal = 0.0;
 
          for (EventEdge in : incoming) {
-            weightTotal += weights.get(in.id);
+            weightTotal += weights.getOrDefault(in, 0.0);
          }
 
          if (weightTotal > Double.MIN_VALUE) {
             for (EventEdge in : incoming) {
-               double normalizedWeight = weights.get(in.id) / weightTotal;
-               weights.put(in.id, normalizedWeight);
+               double normalizedWeight = weights.getOrDefault(in, 0.0) / weightTotal;
+               weights.put(in, normalizedWeight);
             }
          }
       }
    }
 
-   private void standardizeWeights(Map<Long, Double> weights) {
+   private void standardizeWeights(Map<EventEdge, Double> weights) {
       DescriptiveStatistics stats = new DescriptiveStatistics();
 
-      for (Long edgeID : weights.keySet()) {
-         stats.addValue(weights.get(edgeID));
+      for (EventEdge edgeKey : weights.keySet()) {
+         stats.addValue(weights.get(edgeKey));
       }
 
       double mean = stats.getMean();
       double std = stats.getStandardDeviation();
 
-      for (long edgeID : weights.keySet()) {
-         double standardizedWeight = (weights.get(edgeID) - mean) / std;
-         weights.put(edgeID, standardizedWeight);
+      for (EventEdge edgeKey : weights.keySet()) {
+         double standardizedWeight = (weights.get(edgeKey) - mean) / std;
+         weights.put(edgeKey, standardizedWeight);
       }
    }
 
@@ -271,7 +272,7 @@ public class GQLBackwardPropagate {
                .findAny()
                .orElse(null);
             if (amountFeature != null) {
-               this.amountWeights.put(inEdge.id, this.getFeatureWeight(inEdge, amountFeature));
+               this.amountWeights.put(inEdge, this.getFeatureWeight(inEdge, amountFeature));
             }
 
             ProjectionFeature timeFeature = this.projectionFeatureLst
@@ -280,7 +281,7 @@ public class GQLBackwardPropagate {
                .findAny()
                .orElse(null);
             if (timeFeature != null) {
-               this.timeWeights.put(inEdge.id, this.getFeatureWeight(inEdge, timeFeature));
+               this.timeWeights.put(inEdge, this.getFeatureWeight(inEdge, timeFeature));
             }
 
             ProjectionFeature structureFeature = this.projectionFeatureLst
@@ -289,24 +290,24 @@ public class GQLBackwardPropagate {
                .findAny()
                .orElse(null);
             if (structureFeature != null) {
-               this.structureWeights.put(inEdge.id, this.getFeatureWeight(inEdge, structureFeature));
+               this.structureWeights.put(inEdge, this.getFeatureWeight(inEdge, structureFeature));
             }
 
             ProjectionFeature feature = this.projectionFeatureLst.stream().filter(f -> f.getFeatureType() != null).findAny().orElse(null);
             if (feature == null) {
                if (this.projectionFeatureLst.size() == 3) {
-                  this.timeWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
-                  this.amountWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(1).getFeatureExpr()));
-                  this.structureWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(2).getFeatureExpr()));
+                  this.timeWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
+                  this.amountWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(1).getFeatureExpr()));
+                  this.structureWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(2).getFeatureExpr()));
                }
 
                if (this.projectionFeatureLst.size() == 2) {
-                  this.timeWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
-                  this.amountWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(1).getFeatureExpr()));
+                  this.timeWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
+                  this.amountWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(1).getFeatureExpr()));
                }
 
                if (this.projectionFeatureLst.size() == 1) {
-                  this.timeWeights.put(inEdge.id, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
+                  this.timeWeights.put(inEdge, (Double)eval.evaluate(this.projectionFeatureLst.get(0).getFeatureExpr()));
                }
             }
          }
@@ -326,7 +327,7 @@ public class GQLBackwardPropagate {
          for (EntityNode n : vertexSet) {
             for (EventEdge inEdge : this.graph.incomingEdgesOf(n)) {
                if (this.seedSources.contains(inEdge.getSink().getSignature())) {
-                  this.structureWeights.put(inEdge.id, 1.0);
+                  this.structureWeights.put(inEdge, 1.0);
                }
             }
          }
@@ -334,16 +335,16 @@ public class GQLBackwardPropagate {
 
       for (EntityNode n : vertexSet) {
          for (EventEdge inEdgex : this.graph.incomingEdgesOf(n)) {
-            if (this.amountWeights.get(inEdgex.id) != null) {
-               inEdgex.amountWeight = this.amountWeights.get(inEdgex.id);
+            if (this.amountWeights.get(inEdgex) != null) {
+               inEdgex.amountWeight = this.amountWeights.get(inEdgex);
             }
 
-            if (this.timeWeights.get(inEdgex.id) != null) {
-               inEdgex.timeWeight = this.timeWeights.get(inEdgex.id);
+            if (this.timeWeights.get(inEdgex) != null) {
+               inEdgex.timeWeight = this.timeWeights.get(inEdgex);
             }
 
-            if (this.structureWeights.get(inEdgex.id) != null) {
-               inEdgex.structureWeight = this.structureWeights.get(inEdgex.id);
+            if (this.structureWeights.get(inEdgex) != null) {
+               inEdgex.structureWeight = this.structureWeights.get(inEdgex);
             }
          }
       }
@@ -371,11 +372,11 @@ public class GQLBackwardPropagate {
          if (!(weightTotalForOutEdges < 1.0E-8)) {
             for (EventEdge outEdge : outs) {
                outEdge.weight = outEdge.weight / weightTotalForOutEdges * 0.99;
-               this.weights.put(outEdge.id, outEdge.weight);
+               this.weights.put(outEdge, outEdge.weight);
             }
          } else {
             for (EventEdge outEdge : outs) {
-               this.weights.put(outEdge.id, 0.0);
+               this.weights.put(outEdge, 0.0);
             }
          }
       }
@@ -834,13 +835,13 @@ public class GQLBackwardPropagate {
                + edge.getSink().getSignature()
                + ")"
                + "\t timeWeight:"
-               + this.timeWeights.get(edge.id)
+               + this.timeWeights.get(edge)
                + " amountWeight: "
-               + this.amountWeights.get(edge.id)
+               + this.amountWeights.get(edge)
                + " structureWeight: "
-               + this.structureWeights.get(edge.id)
+               + this.structureWeights.get(edge)
                + " finalWeight: "
-               + this.weights.get(edge.id)
+               + this.weights.get(edge)
          );
    }
 
@@ -882,7 +883,7 @@ public class GQLBackwardPropagate {
       double fluctuation = 1.0;
       int iterTime = 0;
 
-      while (fluctuation >= 1.0E-13) {
+      while (fluctuation >= 1.0E-13 && iterTime < 500) {
          double culmativediff = 0.0;
          iterTime++;
          Map<Long, Double> preReputation = this.getReputation();
@@ -894,7 +895,7 @@ public class GQLBackwardPropagate {
                if (edges.size() != 0) {
                   for (EventEdge edge : edges) {
                      EntityNode childNode = edge.getSink();
-                     rep += preReputation.getOrDefault(childNode.getId(), 0.0) * this.weights.getOrDefault(edge.id, 0.0);
+                     rep += preReputation.getOrDefault(childNode.getId(), 0.0) * this.weights.getOrDefault(edge, 0.0);
                   }
 
                   culmativediff += Math.abs(rep - preReputation.getOrDefault(v.getId(), 0.0));
@@ -916,7 +917,7 @@ public class GQLBackwardPropagate {
       double fluctuation = 1.0;
       int iterTime = 0;
 
-      while (fluctuation >= 1.0E-13) {
+      while (fluctuation >= 1.0E-13 && iterTime < 500) {
          double culmativediff = 0.0;
          iterTime++;
          Map<Long, Double> preReputation = this.getReputation(jg);
@@ -928,7 +929,7 @@ public class GQLBackwardPropagate {
                if (edges.size() != 0) {
                   for (EventEdge edge : edges) {
                      EntityNode childNode = edge.getSink();
-                     rep += preReputation.getOrDefault(childNode.getId(), 0.0) * this.weights.getOrDefault(edge.id, 0.0);
+                     rep += preReputation.getOrDefault(childNode.getId(), 0.0) * this.weights.getOrDefault(edge, 0.0);
                   }
 
                   culmativediff += Math.abs(rep - preReputation.getOrDefault(v.getId(), 0.0));
@@ -950,7 +951,7 @@ public class GQLBackwardPropagate {
       double fluctuation = 1.0;
       int iterTime = 0;
 
-      while (fluctuation >= 1.0E-13) {
+      while (fluctuation >= 1.0E-13 && iterTime < 500) {
          double culmativediff = 0.0;
          iterTime++;
          Map<Long, Double> preReputation = this.getReputation();
@@ -962,7 +963,7 @@ public class GQLBackwardPropagate {
 
                for (EventEdge edge : edges) {
                   EntityNode sink = edge.getSink();
-                  rep += preReputation.get(sink.getId()) * this.weights.get(edge.id);
+                  rep += preReputation.get(sink.getId()) * this.weights.get(edge);
                }
 
                culmativediff += Math.abs(rep - preReputation.get(v.getId()));
@@ -1167,7 +1168,7 @@ public class GQLBackwardPropagate {
             if (total > 1.0E-8) {
                for (EventEdge out : this.graph.outgoingEdgesOf(n)) {
                   out.weight = out.weight / total * 0.99;
-                  this.weights.put(out.id, out.weight);
+                  this.weights.put(out, out.weight);
                }
             }
          }

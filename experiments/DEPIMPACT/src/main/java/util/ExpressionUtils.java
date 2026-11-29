@@ -24,7 +24,6 @@ import org.apache.commons.jexl3.JexlExpression;
 import org.apache.commons.jexl3.MapContext;
 import org.apache.commons.jexl3.JexlException.Variable;
 import org.apache.commons.lang3.StringUtils;
-import org.neo4j.graphdb.Relationship;
 
 public class ExpressionUtils {
    public static boolean compare(String a1, String a2, BiFunction<Double, Double, Boolean> comparator) {
@@ -37,47 +36,6 @@ public class ExpressionUtils {
       return func.andThen(func2).apply(a1, a2);
    }
 
-   public static String doIt(Edge edge, Relationship r, Expression e) {
-      Long leftVal = 0L;
-      Long rightVal = 0L;
-      if (e.getLeft().contains(edge.getEdgeName() + ".")) {
-         leftVal = (Long)r.getProperty(e.getLeft().substring(e.getLeft().indexOf(".") + 1));
-         rightVal = Long.parseLong(e.getRight());
-      } else if (e.getRight().contains(edge.getEdgeName() + ".")) {
-         rightVal = (Long)r.getProperty(e.getLeft().substring(e.getLeft().indexOf(".") + 1));
-         leftVal = Long.parseLong(e.getRight());
-      }
-
-      String var6;
-      switch ((var6 = e.getOperator()).hashCode()) {
-         case 60:
-            if (var6.equals("<")) {
-               return compare(leftVal, rightVal, (a1, a2) -> a1 < a2, ret -> String.valueOf(ret));
-            }
-            break;
-         case 61:
-            if (var6.equals("=")) {
-               return compare(leftVal, rightVal, (a1, a2) -> a2, ret -> String.valueOf(ret));
-            }
-            break;
-         case 62:
-            if (var6.equals(">")) {
-               return compare(leftVal, rightVal, (a1, a2) -> a1 > a2, ret -> String.valueOf(ret));
-            }
-            break;
-         case 1921:
-            if (var6.equals("<=")) {
-               return compare(leftVal, rightVal, (a1, a2) -> a1 <= a2, ret -> String.valueOf(ret));
-            }
-            break;
-         case 1983:
-            if (var6.equals(">=")) {
-               return compare(leftVal, rightVal, (a1, a2) -> a1 >= a2, ret -> String.valueOf(ret));
-            }
-      }
-
-      return "false";
-   }
 
    public static String doIt(Edge edge, ResultSet rs, Expression e) throws SQLException {
       Long leftVal = 0L;
@@ -169,19 +127,6 @@ public class ExpressionUtils {
       return () -> iterator;
    }
 
-   public static EventEdge createEventEdge(EntityNode srcNode, EntityNode endNode, Relationship r) {
-      int eventId = (Integer)r.getProperty("id");
-      String opType = r.getProperty("optype").toString();
-      Long size = r.hasProperty("amount") ? (Long)r.getProperty("amount") : 0L;
-      Long startTime = (Long)r.getProperty("starttime");
-      Long endTime = (Long)r.getProperty("endtime");
-      String hostName = r.getProperty("hostname").toString();
-      EventEdge edge = new EventEdge(srcNode, endNode, (long)eventId, opType, size, startTime, endTime, "", hostName);
-      if (r.hasProperty("result") && r.getProperty("result") != null) {
-         edge.setResult(((Number)r.getProperty("result")).longValue());
-      }
-      return edge;
-   }
 
    public static EventEdge createEventEdge(EntityNode srcNode, EntityNode endNode, ResultSet rs) throws SQLException {
       Long eventId = rs.getLong("eventid");

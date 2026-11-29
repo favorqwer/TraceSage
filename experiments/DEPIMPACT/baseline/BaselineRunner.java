@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +52,7 @@ import model.PoiEventInfo;
 import org.jgrapht.graph.DirectedPseudograph;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import traversal.neo4jserver.Neo4jServerTraversal;
+import traversal.tsg.TSGTraversal;
 import util.CausalityPreserve;
 import util.ExpressionUtils;
 import util.ForwardAnalysis;
@@ -60,7 +61,7 @@ import util.GraphOperations;
 
 /**
  * Deterministic re-execution of the investigation flow of the ProGQL query layer,
- * against the Neo4j provenance store (parser import), producing a JSON
+ * against the TraceSage .tsg (TSG2) single-file provenance index, producing a JSON
  * artifact for regression comparison.
  *
  * The flow replicates the pipeline logic of main.Main.processSingleProGQLQuery
@@ -74,9 +75,8 @@ import util.GraphOperations;
  * `--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport/--poi-optype`；文件 POI 用
  * `--poi-file <绝对路径>`，此时 dst 标签切为 File
  * （`(p:Process)-[st:FileEvent{optype:"write"}]->(f:File{name:"..."})`，`name` 经兼容层映射到 `path`）。
- * 各场景的 POI 见 `provenance/config/scenarios.json`。属性名沿用 PG 侧写法，
- * 由 Neo4jServerTraversal 兼容层翻译到 Neo4j schema（lip/lport/rip/rport/syscall，
- * 并剥掉 /32、/128 后缀）。
+ * 各场景的 POI 见 `attack_graph/config/scenarios.json`。属性名沿用 PG 侧写法，
+ * 由 TSGTraversal 兼容层映射到 TSG2 顶点键与边属性（自动剥离 /32、/128 后缀）。
  *
  * 入口数默认 5，可用 `--entry-limit N` 覆盖。
  * final_edges 内嵌 `syscall/starttime/endtime`（秒，浮点），使产物自足、
@@ -94,6 +94,7 @@ public class BaselineRunner {
    private static String poiEndpoints = null;
    private static String poiOptype = "write";
    private static String poiFile = null;
+   private static String tsgPathArg = null;
    private static final Map<Long, Double> entryCompositeScores = new HashMap<>();
    private static double entryImpactWeight = 1.0;
    private static double entryTimeWeight = 0.0;
@@ -110,7 +111,7 @@ public class BaselineRunner {
       // POI 参数（见类注释；无默认值）。
       for (int i = 2; i < args.length; i++) {
          String key = args[i];
-         if (!(key.startsWith("--poi-") || key.equals("--entry-limit")) || i + 1 >= args.length) {
+         if (!(key.startsWith("--poi-") || key.equals("--entry-limit") || key.equals("--tsg")) || i + 1 >= args.length) {
             throw new IllegalArgumentException("Unknown argument: " + key
                + " (usage: <dbName> <outDir> [--poi-srcip v --poi-srcport v --poi-dstip v --poi-dstport v --poi-optype v]"
                + " [--poi-endpoints ep] [--poi-file path] [--entry-limit N])");
@@ -125,6 +126,7 @@ public class BaselineRunner {
             case "--poi-optype": poiOptype = value; break;
             case "--poi-file": poiFile = value; break;
             case "--entry-limit": entryLimit = Integer.parseInt(value); break;
+            case "--tsg": tsgPathArg = value; break;
             default:
                throw new IllegalArgumentException("Unknown POI option: " + key);
          }
@@ -139,7 +141,7 @@ public class BaselineRunner {
       Path outDir = Paths.get(outDirArg);
       Files.createDirectories(outDir);
 
-      Neo4jServerTraversal traversal = new Neo4jServerTraversal();
+      TSGTraversal traversal = tsgPathArg != null ? new TSGTraversal(Paths.get(tsgPathArg)) : new TSGTraversal();
       try {
          traversal.initial(dbName);
 
@@ -183,7 +185,19 @@ public class BaselineRunner {
       sortEntryCandidates(candidates.networkLst, entryTimes, "desc");
       sortEntryCandidates(candidates.fileLst, entryTimes, "desc");
       sortEntryCandidates(candidates.processLst, entryTimes, "desc");
-      List<EntityNode> topEntries = selectEntryCandidatesByQuota(candidates.networkLst, candidates.fileLst, candidates.processLst, entryLimit);
+      Map<String, List<EntityNode>> netGroupsByKey = new LinkedHashMap<>();
+      for (EntityNode netNode : candidates.networkLst) {
+         String gkey = networkGroupKey(netNode);
+         netGroupsByKey.computeIfAbsent(gkey, k -> new ArrayList<>()).add(netNode);
+      }
+      List<EntityNode> groupedNetworkReps = new ArrayList<>();
+      Map<Long, List<EntityNode>> networkGroupMembers = new HashMap<>();
+      for (List<EntityNode> members : netGroupsByKey.values()) {
+         EntityNode rep = members.get(0);
+         groupedNetworkReps.add(rep);
+         networkGroupMembers.put(rep.getId(), members);
+      }
+      List<EntityNode> topEntries = selectEntryCandidatesByQuota(groupedNetworkReps, candidates.fileLst, candidates.processLst, entryLimit);
       System.out.println("entry candidates: network=" + candidates.networkLst.size() + " file=" + candidates.fileLst.size() + " process=" + candidates.processLst.size() + ", selected top " + topEntries.size());
 
       // Step 5: forward expansion from the selected entries (in-memory subgraph, aligned with DepImpact)
@@ -203,7 +217,8 @@ public class BaselineRunner {
       JSONArray perEntry = new JSONArray();
       int entryRank = 1;
       for (EntityNode entry : topEntries) {
-         DirectedPseudograph<EntityNode, EventEdge> internal = forwardAnalysis.forwardLimitedByTime(entry, poiTime);
+         List<EntityNode> expandSeeds = networkGroupMembers.getOrDefault(entry.getId(), java.util.Collections.singletonList(entry));
+         DirectedPseudograph<EntityNode, EventEdge> internal = forwardAnalysis.forwardLimitedByTimeMulti(expandSeeds, poiTime);
          JSONObject item = new JSONObject()
             .put("rank", entryRank)
             .put("id", entry.getId())
@@ -243,7 +258,7 @@ public class BaselineRunner {
          .put("cpr_merge_window", CPR_MERGE_WINDOW)
          .put("unsupervised_mode", true)
          .put("prior_knowledge", "none")
-         .put("entry_ranking_policy", "pure_reputation")
+         .put("entry_ranking_policy", "pure_reputation_quota_port_agg")
          .put("forward_analysis_scope", "in_memory_subgraph")
          .put("entry_ranking_weights", new JSONArray(Arrays.asList(entryImpactWeight, entryTimeWeight))));
 
@@ -445,7 +460,7 @@ public class BaselineRunner {
          // 与匿名管道哨兵——它们是环境，不是"来历不明的数据出现"。
          // 注意不按"是否有出边 execve"排除：/tmp 等外来空间下被执行的
          // 文件正是经典攻击入口信号，必须保留。
-         String patternExcludeLib = "^(?!(?:/proc|/sys|/lib|/lib64|/usr/lib|/usr/lib64|/usr/bin|/bin|/sbin|/usr/sbin|/usr/libexec)/|pipe:\\[).*";
+         String patternExcludeLib = "^(?!(?:/proc|/sys|/dev|/lib|/lib64|/usr/lib|/usr/lib64|/usr/bin|/bin|/sbin|/usr/sbin|/usr/libexec|/usr/share|/snap|/var/run|/run|/etc)(?:/|$)|pipe:\\[|.*/\\.(?:bashrc|profile|bash_profile|bash_logout)$).*";
          if (usesIn && n.getF() != null
             && java.util.regex.Pattern.matches(patternExcludeLib, n.getF().getPath())
             && func.apply(jg.incomingEdgesOf(n).size(), Integer.parseInt(value.toString()))) {
@@ -607,6 +622,20 @@ public class BaselineRunner {
          return 1.0;
       }
       return (value - minimum) / (maximum - minimum);
+   }
+
+   private static final java.util.regex.Pattern NET_ENDPOINT_PATTERN =
+      java.util.regex.Pattern.compile("([0-9a-fA-F.:]+):(\\d+)->([0-9a-fA-F.:]+):(\\d+)");
+
+   private static String networkGroupKey(EntityNode node) {
+      if (node == null || node.getSignature() == null) {
+         return "";
+      }
+      java.util.regex.Matcher m = NET_ENDPOINT_PATTERN.matcher(node.getSignature());
+      if (m.find()) {
+         return m.group(1) + "->" + m.group(3) + ":" + m.group(4);
+      }
+      return node.getSignature();
    }
 
    private static List<EntityNode> selectEntryCandidatesByQuota(
