@@ -1,6 +1,9 @@
 package model;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class EventEdge {
    private EntityNode source;
@@ -21,6 +24,8 @@ public class EventEdge {
    private String host;
    /** 系统调用返回值（原样）。用于判定这次事件是成功还是失败：<0 失败、>=0 成功；null 表示该边没有返回值可比。 */
    private Long result;
+   private boolean trackSourceEvents;
+   private List<Long> mergedEventIds;
 
    public EventEdge(EntityNode source, EntityNode sink, long edgeid, String optype, long size, long startNs, long endNs, String uuid, String host) {
       this.source = source;
@@ -52,6 +57,8 @@ public class EventEdge {
       this.endns = edge.getEndns();
       this.host = edge.getHost();
       this.result = edge.getResult();
+      this.trackSourceEvents = edge.trackSourceEvents;
+      this.mergedEventIds = edge.mergedEventIds == null ? null : new ArrayList<>(edge.mergedEventIds);
    }
 
    public EventEdge(EntityNode source, EntityNode sink) {
@@ -60,6 +67,13 @@ public class EventEdge {
    }
 
    public EventEdge merge(EventEdge e2) {
+      if (this.trackSourceEvents) {
+         if (this.mergedEventIds == null) {
+            this.mergedEventIds = new ArrayList<>();
+            this.mergedEventIds.add(this.id);
+         }
+         this.mergedEventIds.addAll(e2.getSourceEventIds());
+      }
       this.endTime = e2.endTime;
       this.size = this.size + e2.size;
       this.endns = e2.endns;
@@ -81,6 +95,14 @@ public class EventEdge {
 
    public long getID() {
       return this.id;
+   }
+
+   public void trackSourceEvents() {
+      this.trackSourceEvents = true;
+   }
+
+   public List<Long> getSourceEventIds() {
+      return mergedEventIds == null ? Collections.singletonList(id) : Collections.unmodifiableList(mergedEventIds);
    }
 
    public EntityNode getSource() {

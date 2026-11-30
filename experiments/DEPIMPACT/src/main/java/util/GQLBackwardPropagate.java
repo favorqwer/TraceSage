@@ -5,6 +5,7 @@ import com.fathzer.soft.javaluator.StaticVariableSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.HashSet;
@@ -29,6 +30,8 @@ import org.apache.commons.math3.ml.clustering.Cluster;
 import org.apache.commons.math3.ml.clustering.DBSCANClusterer;
 import org.apache.commons.math3.ml.clustering.KMeansPlusPlusClusterer;
 import org.apache.commons.math3.ml.clustering.MultiKMeansPlusPlusClusterer;
+import org.apache.commons.math3.ml.distance.EuclideanDistance;
+import org.apache.commons.math3.random.Well19937c;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.jgrapht.graph.DirectedPseudograph;
 import org.junit.Assert;
@@ -44,6 +47,11 @@ public class GQLBackwardPropagate {
    Set<String> seedSources;
    List<ProjectionFeature> projectionFeatureLst;
    double dumpingFactor;
+   private Long clusteringSeed;
+
+   public void setClusteringSeed(long clusteringSeed) {
+      this.clusteringSeed = clusteringSeed;
+   }
 
    public GQLBackwardPropagate(DirectedPseudograph<EntityNode, EventEdge> graph) {
       this.graph = graph;
@@ -801,9 +809,15 @@ public class GQLBackwardPropagate {
          DBSCANClusterer<EventEdgeWrapper> dbscanClusterer = new DBSCANClusterer(4.0, 1);
          clusterResults = dbscanClusterer.cluster(allEdgeWrappers);
       } else if (clusteringMethod.equals("multiKmeansPlusPlus")) {
-         KMeansPlusPlusClusterer<EventEdgeWrapper> kmeansPlusPlusClusterer = new KMeansPlusPlusClusterer(2, 100000);
+         KMeansPlusPlusClusterer<EventEdgeWrapper> kmeansPlusPlusClusterer = clusteringSeed == null
+            ? new KMeansPlusPlusClusterer<>(2, 100000)
+            : new KMeansPlusPlusClusterer<>(2, 100000, new EuclideanDistance(), new Well19937c(clusteringSeed));
          MultiKMeansPlusPlusClusterer<EventEdgeWrapper> multiKmeansPlusPlusClusterer = new MultiKMeansPlusPlusClusterer(kmeansPlusPlusClusterer, 20);
          clusterResults = new ArrayList<>(multiKmeansPlusPlusClusterer.cluster(allEdgeWrappers));
+         // The fitted groups are unordered. Canonicalize them before floating-point reductions.
+         clusterResults.sort(Comparator.<Cluster<EventEdgeWrapper>>comparingInt(cluster -> cluster.getPoints().size())
+            .reversed().thenComparing(cluster -> cluster.getPoints().stream()
+               .map(point -> CanonicalEdgeIdentity.key(point.getEventEdge())).min(String::compareTo).orElse("")));
       }
 
       this.printClusterResults(clusteringMethod, clusterResults);

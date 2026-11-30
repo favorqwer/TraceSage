@@ -24,6 +24,7 @@ import traversal.DBTraversal;
  */
 public final class TSGTraversal implements DBTraversal, Closeable {
    private Path explicitTsgPath;
+   private Long poiEventId;
    private TSGReader reader;
    private TSGNodeRegistry registry;
 
@@ -32,6 +33,10 @@ public final class TSGTraversal implements DBTraversal, Closeable {
 
    public TSGTraversal(Path tsgPath) {
       this.explicitTsgPath = tsgPath;
+   }
+
+   public void setPoiEventId(long poiEventId) {
+      this.poiEventId = poiEventId;
    }
 
    @Override
@@ -201,12 +206,19 @@ public final class TSGTraversal implements DBTraversal, Closeable {
 
          int selectedSrcVid = -1;
          int selectedDstVid = -1;
+         TSGReader.RawEdge selectedPoi = null;
          for (TSGReader.RawEdge raw : this.reader.incomingEdges(dstVid)) {
+            if (poiEventId != null && raw.eventId != poiEventId) {
+               continue;
+            }
             if (this.reader.kindCode(raw.srcVid) != srcKindCode) {
                continue;
             }
             if (!eventValue.equals(raw.action) && !eventValue.equals(raw.syscall)) {
                continue;
+            }
+            if (poiEventId != null && selectedPoi != null) {
+               throw new IllegalArgumentException("POI event ID matches more than one edge: " + poiEventId);
             }
             long candidate = property.isEmpty()
                ? (backward ? raw.endNs : raw.startNs)
@@ -223,6 +235,7 @@ public final class TSGTraversal implements DBTraversal, Closeable {
                endTime = raw.endNs;
                selectedSrcVid = raw.srcVid;
                selectedDstVid = raw.dstVid;
+               selectedPoi = raw;
             }
          }
 
@@ -255,7 +268,12 @@ public final class TSGTraversal implements DBTraversal, Closeable {
          Main.detection = startNode.getSignature();
 
          if (backward) {
-            new TSGBackwardExpander(startNode, edgeTime, edge, exprInWhere, jg, this.reader, this.registry).expand();
+            TSGBackwardExpander expander = new TSGBackwardExpander(startNode, edgeTime, edge, exprInWhere, jg, this.reader, this.registry);
+            if (poiEventId != null) {
+               expander.setExplicitPoi(selectedPoi);
+               System.out.println("POI event_id: " + poiEventId);
+            }
+            expander.expand();
          } else if (forward) {
             new TSGForwardExpander(startNode, edgeTime, edge, exprInWhere, jg, this.reader, this.registry).expand();
          }

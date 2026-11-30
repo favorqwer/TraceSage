@@ -40,13 +40,16 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
   （`(p:Process)-[st:FileEvent{optype:"..."}]->(f:File{name:"..."})`），
   `name` 经兼容层映射到 `File.path`。入口限额默认 5，用 `--entry-limit N` 覆盖。
   各场景的 POI 见 `attack_graph/config/scenarios.json`。
+- `--poi-event-id <ID>` 将上述匹配限定到图中的指定事件。反向遍历纳入这条已指定的
+  POI，包含起止同刻的 CDM 事件。其余候选边沿用原有时间条件。`final_edges` 的
+  `event_ids` 记录每条合并边所包含的原始图事件编号。
+- `--cluster-seed <整数>` 固定权重融合所用多轮 K-means 的随机初始化。复现实验时记录此参数。
 - 场景范围：当前十场景各自对应一个单文件索引 `output/parser-v2/<场景名>.tsg`（可通过 `--tsg`
   显式覆盖），并用 `run-baseline.sh` 的场景名与产物目录参数区分场景；产物落
   `output/engine-baseline/<场景>/`（`baseline.json` + `groundtruth-eval.txt`）。
   当前只处理单次 capture 的单主机图；跨主机横向移动需要额外的网络端点对齐，不在本系统自动闭环内。
 - 顶点 id：`TSG2` 顶点目录按 `(kind_code: Process/File/Network, key)` 严格升序存储，
-  `TSGNodeRegistry` 直接以 `vid + 1` 分配 `1..N` 的确定性数字 id，保证同一份 `.tsg`
-  文件在任意机器上得到完全一致的产物。
+  `TSGNodeRegistry` 直接以 `vid + 1` 分配 `1..N` 的确定性数字 id。
 - 事件语义映射：五种方向化关系 p2p/p2f/f2p/p2n/n2p 与查询侧别名
   （`optype→syscall`、`amount→bytes`）对应，由 `TSGTraversal` 兼容层映射；
   Network 顶点的 ip 属性不带 `/32` 或 `/128` cidr 后缀，匹配时自动剥离。
@@ -81,7 +84,6 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
 
 ## 确定性
 
-2026-09-06 在基准库上连跑 3 次，`baseline.json` 逐字节一致。权重融合内部的
-`multiKMeansPlusPlus`（20 次 KMeans，随机初始化）在该数据上收敛到同一划分；若未来
-数据集使 KMeans 不稳定，优先排查权重阶段的 NaN/Infinity（见
-`GQLBackwardPropagate.getFeatureWeight` 的 time 特征非有限回落处理）。
+权重融合按聚类成员数降序处理各组，成员数相同时按组内最小规范化事件键排序。
+固定分组顺序可消除同一划分因分组顺序变化带来的浮点累加差异。
+使用 `--cluster-seed` 可同时固定多轮 K-means 的随机初始化。

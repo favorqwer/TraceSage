@@ -94,6 +94,8 @@ public class BaselineRunner {
    private static String poiEndpoints = null;
    private static String poiOptype = "write";
    private static String poiFile = null;
+   private static Long poiEventId;
+   private static Long clusteringSeed;
    private static String tsgPathArg = null;
    private static final Map<Long, Double> entryCompositeScores = new HashMap<>();
    private static double entryImpactWeight = 1.0;
@@ -111,7 +113,8 @@ public class BaselineRunner {
       // POI 参数（见类注释；无默认值）。
       for (int i = 2; i < args.length; i++) {
          String key = args[i];
-         if (!(key.startsWith("--poi-") || key.equals("--entry-limit") || key.equals("--tsg")) || i + 1 >= args.length) {
+         if (!(key.startsWith("--poi-") || key.equals("--entry-limit") || key.equals("--tsg")
+               || key.equals("--cluster-seed")) || i + 1 >= args.length) {
             throw new IllegalArgumentException("Unknown argument: " + key
                + " (usage: <dbName> <outDir> [--poi-srcip v --poi-srcport v --poi-dstip v --poi-dstport v --poi-optype v]"
                + " [--poi-endpoints ep] [--poi-file path] [--entry-limit N])");
@@ -125,7 +128,12 @@ public class BaselineRunner {
             case "--poi-endpoints": poiEndpoints = value; break;
             case "--poi-optype": poiOptype = value; break;
             case "--poi-file": poiFile = value; break;
+            case "--poi-event-id":
+               poiEventId = Long.parseLong(value);
+               if (poiEventId <= 0) throw new IllegalArgumentException("--poi-event-id must be positive");
+               break;
             case "--entry-limit": entryLimit = Integer.parseInt(value); break;
+            case "--cluster-seed": clusteringSeed = Long.parseLong(value); break;
             case "--tsg": tsgPathArg = value; break;
             default:
                throw new IllegalArgumentException("Unknown POI option: " + key);
@@ -142,6 +150,9 @@ public class BaselineRunner {
       Files.createDirectories(outDir);
 
       TSGTraversal traversal = tsgPathArg != null ? new TSGTraversal(Paths.get(tsgPathArg)) : new TSGTraversal();
+      if (poiEventId != null) {
+         traversal.setPoiEventId(poiEventId);
+      }
       try {
          traversal.initial(dbName);
 
@@ -169,6 +180,9 @@ public class BaselineRunner {
 
       // Step 3: projection-feature weights + reputation propagation (SET clauses)
       GQLBackwardPropagate propagate = new GQLBackwardPropagate(bCpr);
+      if (clusteringSeed != null) {
+         propagate.setClusteringSeed(clusteringSeed);
+      }
       propagate.setMyEdge(backwardEdge);
       propagate.setPoiEdge(Main.poiEdge);
       propagate.setSeedSources(new HashSet<>(Arrays.asList(Main.highRP)));
@@ -332,7 +346,11 @@ public class BaselineRunner {
       sortedEdges.sort(Comparator.comparing(CanonicalKey::of));
       for (EventEdge e : sortedEdges) {
          // syscall/starttime/endtime 内嵌（时间=秒，浮点），使产物自足、评分无需回库。
-         edges.put(edgeFact(e).put("weight", round(e.weight, 6)));
+         JSONObject fact = edgeFact(e).put("weight", round(e.weight, 6));
+         if (poiEventId != null) {
+            fact.put("event_ids", new JSONArray(e.getSourceEventIds()));
+         }
+         edges.put(fact);
       }
       root.put("final_edges", edges);
 

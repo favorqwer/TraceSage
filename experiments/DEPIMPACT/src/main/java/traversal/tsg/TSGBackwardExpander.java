@@ -23,6 +23,7 @@ public final class TSGBackwardExpander {
    private final TSGReader reader;
    private final TSGNodeRegistry registry;
    private final HashMap<EntityNode, Long> timeMap = new HashMap<>();
+   private TSGReader.RawEdge explicitPoi;
 
    public TSGBackwardExpander(
       EntityNode startNode, long edgeTime, Edge edge, Expression exprInWhere,
@@ -34,6 +35,10 @@ public final class TSGBackwardExpander {
       this.jg = jg;
       this.reader = reader;
       this.registry = registry;
+   }
+
+   void setExplicitPoi(TSGReader.RawEdge explicitPoi) {
+      this.explicitPoi = explicitPoi;
    }
 
    public void expand() {
@@ -63,7 +68,7 @@ public final class TSGBackwardExpander {
 
             for (TSGReader.RawEdge raw : incoming) {
                long lhs = lhsIsStart ? raw.startNs : raw.endNs;
-               if (!compare(lhs, op, curThreshold)) {
+               if (!compare(lhs, op, curThreshold) && !matchesExplicitPoi(raw)) {
                   continue;
                }
                EntityNode sNode = this.registry.nodeByVid(raw.srcVid);
@@ -89,6 +94,9 @@ public final class TSGBackwardExpander {
                }
 
                EventEdge e = toEventEdge(sNode, curNode, raw);
+               if (explicitPoi != null) {
+                  e.trackSourceEvents();
+               }
                if (!this.jg.containsEdge(e)) {
                   this.jg.addEdge(sNode, curNode, e);
                }
@@ -114,6 +122,13 @@ public final class TSGBackwardExpander {
             }
          }
       }
+   }
+
+   private boolean matchesExplicitPoi(TSGReader.RawEdge raw) {
+      return explicitPoi != null && raw.eventId == explicitPoi.eventId
+            && raw.srcVid == explicitPoi.srcVid && raw.dstVid == explicitPoi.dstVid
+            && raw.relCode == explicitPoi.relCode && raw.startNs == explicitPoi.startNs
+            && raw.endNs == explicitPoi.endNs;
    }
 
    static EventEdge toEventEdge(EntityNode src, EntityNode dst, TSGReader.RawEdge raw) {
