@@ -431,6 +431,7 @@ def fit_bn_parameters(
     l2_eta: float = 1.0,
     min_op_samples_for_free_theta: int = 8,
     laplace_alpha: float = 1.0,
+    op_prior_overrides: Mapping[str, float] | None = None,
     full_mlp_maxiter: int = 160,
     prop_mlp_maxiter: int = 120,
 ) -> LearnedBNParams:
@@ -467,7 +468,8 @@ def fit_bn_parameters(
     n_ops = len(op_types)
 
     op_counts = Counter(s[0] for s in raw_samples)
-    priors = np.array([EXPERT_OP_TYPE_PRIORS.get(ot, -0.5) for ot in op_types], dtype=np.float64)
+    prior_by_op = EXPERT_OP_TYPE_PRIORS | (op_prior_overrides or {})
+    priors = np.array([prior_by_op.get(ot, -0.5) for ot in op_types], dtype=np.float64)
 
     if raw_samples:
         idx_arr = np.array([op_idx[s[0]] for s in raw_samples], dtype=np.int64)

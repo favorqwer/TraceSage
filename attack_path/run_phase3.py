@@ -127,6 +127,22 @@ def _load_phase1_inputs(events_path: Path, path_gt: Path, subgraph_gt: Path, cac
     return result, False
 
 
+def run_full_bn(dag, params):
+    """生成并推理 BN_Full 候选，返回产物与两步耗时。"""
+    started = time.perf_counter()
+    generated = generate_candidate_paths(dag, config=CandidateGenConfig(max_candidates=360, max_op_hops=45), params=params)
+    gen_seconds = time.perf_counter() - started
+    started = time.perf_counter()
+    inferred = run_bn_inference(
+        dag, generated.event_graph, generated.candidates, params,
+        config=BNInferenceConfig(
+            method="auto", scoring_mode="bn_posterior",
+            clamp_poi=True, use_rich_obs=True, use_bn_marginals=True, bundle_dedup=True,
+        ),
+    )
+    return generated, inferred, gen_seconds, time.perf_counter() - started
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="运行十场景第三阶段验证")
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "tmp/rp2_runs")
@@ -173,8 +189,6 @@ def main() -> None:
     print(f"  {len(params.beta)} 维边特征权重 beta：", [round(v, 3) for v in params.beta])
 
     print("\n步骤 3/3：用拟合参数生成候选路径，运行静态贝叶斯网络联合推理及基线/消融对比...", flush=True)
-    gen_cfg = CandidateGenConfig(max_candidates=360, max_op_hops=45)
-
     methods = (
         "BN_Full",
         "BN_StrictProd",
@@ -190,20 +204,8 @@ def main() -> None:
     per_scenario_details = []
 
     for sc, raw, dag, pgt, _ in loaded:
-        tg = time.perf_counter()
-        gen = generate_candidate_paths(dag, config=gen_cfg, params=params)
-        gen_s = time.perf_counter() - tg
-
         # 1. BN_Full（完整全图静态贝叶斯网络：一二两层统一开启同束折减 + 64 维连续似然 + X_poi=1 钳制 + 均衡绕行补全）
-        ti = time.perf_counter()
-        bn_full = run_bn_inference(
-            dag, gen.event_graph, gen.candidates, params,
-            config=BNInferenceConfig(
-                method="auto", scoring_mode="bn_posterior",
-                clamp_poi=True, use_rich_obs=True, use_bn_marginals=True, bundle_dedup=True,
-            ),
-        )
-        bn_s = time.perf_counter() - ti
+        gen, bn_full, gen_s, bn_s = run_full_bn(dag, params)
         ev_bn = evaluate_scenario_paths(pgt, [sp.to_eval_candidate() for sp in bn_full.scored_paths], raw=raw, dag=dag, latency_s=gen_s + bn_s)
         eval_by_method["BN_Full"].append(ev_bn)
         eval_by_method_80["BN_Full"].append(evaluate_scenario_paths(pgt, [sp.to_eval_candidate() for sp in bn_full.scored_paths], raw=raw, dag=dag, latency_s=gen_s + bn_s, min_key_step_recall=0.80))
