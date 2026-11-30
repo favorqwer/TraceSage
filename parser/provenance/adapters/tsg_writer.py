@@ -17,7 +17,8 @@ from parser.tsg_format import TSGWriter  # noqa: E402
 
 def _vertex_key(key: NodeKey) -> str:
     if isinstance(key, ProcKey):
-        return f"{key.host_id}|{key.container_id}|{key.pid}|{key.start_ns}"
+        value = f"{key.host_id}|{key.container_id}|{key.pid}|{key.start_ns}"
+        return f"{value}|{key.source_subject_uuid}" if key.source_subject_uuid else value
     if isinstance(key, FileKey):
         if key.container_id and key.container_id != "host":
             return f"{key.container_id}|{key.path}"
@@ -45,6 +46,14 @@ def _node_props(key: NodeKey, props: dict[str, Any]) -> dict[str, Any]:
         out["container_id"] = key.container_id
         out["pid"] = key.pid
         out["exepath"] = exepath
+        if key.source_subject_uuid:
+            out["exepath"] = str(props.get("exe_path") or "<NA>")
+            out["start_ns"] = key.start_ns
+            out["source_subject_uuid"] = key.source_subject_uuid
+            if props.get("source_parent_subject_uuid"):
+                out["source_parent_subject_uuid"] = props["source_parent_subject_uuid"]
+            if exepath == _vertex_key(key):
+                out["content"] = "<NA>"
         if props.get("name") is not None:
             out["name"] = str(props["name"])
         cmd = props.get("cmdline") if props.get("cmdline") is not None else props.get("args")

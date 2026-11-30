@@ -21,6 +21,8 @@
 
 匿名 IPC（`event`、`timerfd`、`signalfd`、`inotify`、`eventpoll`、`netlink`、`bpf`、`other`）没有可区分名字，不建节点。容器属性 `container_privileged` / `container_host_root_rw` 缺失表示未知，不是 false。
 
+CDM 使用 `--sink tsg --subject-uuid-identity` 时，进程顶点键追加原始 `source_subject_uuid`。同一主机上 PID 和起始时刻相同的两个 Subject 仍是不同顶点。原始 PID 与 `start_ns` 保持原值。父进程通过原始 `source_parent_subject_uuid` 在同一主机解析，缺失或对应多个顶点时视为未知。该参数只适用于 CDM 的 TSG 入口。
+
 ## 关系边
 
 关系边 5 类。关系类型只表示两端是哪种顶点，不表示数据流向；具体动作由边属性 `action` 给出。

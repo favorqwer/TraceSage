@@ -75,6 +75,7 @@ class CdmRunOptions:
     out_dir: str = ""
     event_log: bool = False
     write_csv: bool = True
+    subject_uuid_identity: bool = False
     # 同一 host_id 上的多个时间窗追加到同一个库时，事件号必须全局不重叠：
     # Neo4j 关系唯一约束是 (event_id, action)，撞号会导致写库失败。
     event_id_base: int = 0
@@ -96,14 +97,14 @@ def run_cdm(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     index = ObjectIndex()
-    emitter = CdmEmitter(options.host_id, index, emit_options)
+    emitter = CdmEmitter(options.host_id, index, emit_options,
+                         subject_uuid_identity=options.subject_uuid_identity)
 
     if options.write_csv:
-        edge_csv = R.EdgeCsv(out_dir / "edges.csv")
-        event_csv = R.EventCsv(out_dir / "events.csv") if options.event_log else None
+        edge_csv = R.EdgeCsv(out_dir / "edges.csv", subject_uuid_identity=options.subject_uuid_identity)
     else:
         edge_csv = R.NullCsv()
-        event_csv = None
+    event_csv = R.EventCsv(out_dir / "events.csv") if options.event_log else None
 
     records_total = 0
     bytes_read = 0
@@ -216,8 +217,6 @@ def run_cdm(
             continue
 
         events_ingested += 1
-        if event_csv is not None:
-            event_csv.write(event_id, member_name, line_no, uuid_text, etype, ts_ns)
 
         subject_uuid = D.uuid(body.get("subject"))
         subject = index.subjects.get(subject_uuid) if subject_uuid else None
@@ -250,11 +249,12 @@ def run_cdm(
             result_present["absent"] += 1
 
         rule = table.get(etype)
+        emitted = 0
         if rule is None:
             unmapped_types[etype] += 1
-            settle(Bucket.UNMAPPED, f"unmapped_event:{etype}")
+            bucket, reason = Bucket.UNMAPPED, f"unmapped_event:{etype}"
         elif subject is None and getattr(rule, "needs_subject", True):
-            settle(Bucket.NO_OWNER, "subject_unseen")
+            bucket, reason = Bucket.NO_OWNER, "subject_unseen"
         else:
             context = EventContext(
                 event_id=event_id,
@@ -271,7 +271,7 @@ def run_cdm(
                 obj_label=object_label,
             )
             outcome, bucket, reason = emitter.apply(rule, context)
-            settle(bucket, reason)
+            emitted = len(outcome.edges)
             for edge in outcome.edges:
                 edge_csv.write(edge, etype)
                 edges_by_class[edge.cls.value] += 1
@@ -285,6 +285,11 @@ def run_cdm(
                 for endpoint in (edge.src, edge.dst):
                     if endpoint not in graph.nodes:
                         dangling += 1
+
+        settle(bucket, reason)
+        if event_csv is not None:
+            event_csv.write(event_id, member_name, line_no, uuid_text, etype, ts_ns,
+                            D.text(body.get("hostId")) or source_host, bucket.value, reason, emitted)
 
         if options.max_events and events_ingested >= options.max_events:
             break
@@ -308,13 +313,15 @@ def run_cdm(
     elapsed = time.time() - started
     snapshot = graph.snapshot()
     nodes_csv_rows = (
-        R.write_nodes_csv(out_dir / "nodes.csv", graph.nodes.values())
+        R.write_nodes_csv(out_dir / "nodes.csv", graph.nodes.values(),
+                          subject_uuid_identity=options.subject_uuid_identity)
         if options.write_csv else 0
     )
 
     payload: dict[str, Any] = {
         "scenario": options.scenario,
         "host_id": options.host_id,
+        "process_identity": "cdm-subject-uuid" if options.subject_uuid_identity else "pid-start-ns",
         "host_name": host_name,
         "source_host_uuid": source_host,
         "archive": options.archive,

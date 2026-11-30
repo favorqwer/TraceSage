@@ -118,6 +118,7 @@ class ProcKey:
     container_id: str
     pid: int
     start_ns: int
+    source_subject_uuid: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +148,8 @@ def label_of(key: NodeKey) -> str:
 def key_tuple(key: NodeKey) -> list[Any]:
     """Neo4j 参数里的主键形态（Process 4 段 / File 3 段 / Network 2 段）。"""
     if isinstance(key, ProcKey):
+        if key.source_subject_uuid:
+            raise ValueError("Neo4j 四字段进程键无法保存 CDM Subject UUID")
         return [key.host_id, key.container_id, key.pid, key.start_ns]
     if isinstance(key, FileKey):
         return [key.host_id, key.container_id, key.path]

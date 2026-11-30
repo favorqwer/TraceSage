@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 # ==== 2. 路径与端点拆装 ====
 
-_PROCESS_ID = re.compile(r"^[^|]*\|[^|]*\|\d+\|\d+$")
+_PROCESS_ID = re.compile(r"^[^|]*\|[^|]*\|\d+\|\d+(?:\|[^|]+)?$")
 
 
 def split_container(content: Any) -> tuple[str, str]:
@@ -65,7 +65,7 @@ def process_identity_variants(pid_raw: Any) -> set[str]:
     variants = {s}
     if "|" in s:
         parts = s.split("|")
-        if len(parts) >= 3:
+        if len(parts) in (3, 4):
             variants.add(f"{parts[0]}|{parts[1]}|{parts[2]}")
     return variants
 

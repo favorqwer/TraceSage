@@ -15,7 +15,11 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from ...core.graph import Edge
-from ...core.kinds import key_cells, label_of
+from ...core.kinds import ProcKey, key_cells, label_of
+
+
+def _subject_uuid(key) -> str:
+    return key.source_subject_uuid if isinstance(key, ProcKey) else ""
 
 
 class EdgeCsv:
@@ -28,22 +32,27 @@ class EdgeCsv:
         "start_ns", "result", "to_path", "mode",
     ]
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, subject_uuid_identity: bool = False) -> None:
         self.path = path
+        self.subject_uuid_identity = subject_uuid_identity
         self._handle = open(path, "w", newline="", encoding="utf-8")
         self._writer = csv.writer(self._handle)
-        self._writer.writerow(self.HEADER)
+        suffix = ["src_subject_uuid", "dst_subject_uuid"] if subject_uuid_identity else []
+        self._writer.writerow(self.HEADER + suffix)
         self.rows = 0
 
     def write(self, edge: Edge, event_type: str = "") -> None:
         src = key_cells(edge.src)
         dst = key_cells(edge.dst)
-        self._writer.writerow([
+        row = [
             edge.cls.value, edge.action, edge.syscall, *src, *dst,
             edge.event_id, event_type, edge.start_ns,
             "" if edge.result is None else edge.result,
             edge.to_path or "", edge.mode or "",
-        ])
+        ]
+        if self.subject_uuid_identity:
+            row.extend((_subject_uuid(edge.src), _subject_uuid(edge.dst)))
+        self._writer.writerow(row)
         self.rows += 1
 
     def close(self) -> None:
@@ -69,7 +78,8 @@ class EventCsv:
     因此同一份归档、同一组成员参数下可复现。
     """
 
-    HEADER = ["event_id", "member", "line_no", "uuid", "type", "timestamp_ns"]
+    HEADER = ["event_id", "member", "line_no", "uuid", "type", "timestamp_ns",
+              "source_host_uuid", "bucket", "reason", "edge_count"]
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -79,31 +89,37 @@ class EventCsv:
         self.rows = 0
 
     def write(self, event_id: int, member: str, line_no: int, uuid: str,
-              etype: str, ts_ns: int) -> None:
-        self._writer.writerow([event_id, member, line_no, uuid, etype, ts_ns])
+              etype: str, ts_ns: int, source_host_uuid: str, bucket: str, reason: str,
+              edge_count: int) -> None:
+        self._writer.writerow([event_id, member, line_no, uuid, etype, ts_ns,
+                               source_host_uuid, bucket, reason, edge_count])
         self.rows += 1
 
     def close(self) -> None:
         self._handle.close()
 
 
-def write_nodes_csv(path: Path, nodes: Iterable) -> int:
+def write_nodes_csv(path: Path, nodes: Iterable, *, subject_uuid_identity: bool = False) -> int:
     rows = 0
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow([
+        header = [
             "label", "host_id", "container_id", "pid", "start_ns", "path",
             "exe_path", "cmdline", "ppid", "uid", "euid", "file_type", "proto",
-        ])
+        ]
+        writer.writerow(header + (["source_subject_uuid", "source_parent_subject_uuid"] if subject_uuid_identity else []))
         for node in nodes:
             key = key_cells(node.key)
             props = node.props or {}
-            writer.writerow([
+            row = [
                 *key,
                 props.get("exe_path") or "", props.get("cmdline") or "",
                 props.get("ppid", ""), props.get("uid") or "", props.get("euid", ""),
                 props.get("file_type") or "", props.get("proto") or "",
-            ])
+            ]
+            if subject_uuid_identity:
+                row.extend((_subject_uuid(node.key), props.get("source_parent_subject_uuid") or ""))
+            writer.writerow(row)
             rows += 1
     return rows
 

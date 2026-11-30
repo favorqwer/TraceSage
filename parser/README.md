@@ -3,6 +3,7 @@
 `docs/LINUX_SYSDIG_LOG_PARSER_DESIGN_V2.md` 的实现：把 Sysdig `.scap` 直接流式解析成
 单文件全属性溯源图索引 `output/parser-v2/<scenario>.tsg`（`tsg-v2`，3 类顶点、5 类边；可选 `--sink neo4j` 兼容写入 Neo4j 图数据库），并把"每条日志行去了哪里"记成可对账的账本。
 
+导入 DARPA CDM 到 TSG 时，`cdm_main.py --sink tsg --subject-uuid-identity` 可用原始 Subject UUID 区分 PID 和起始时刻相同的进程版本。运行报告的 `process_identity` 为 `cdm-subject-uuid`。原始 PID、起始时刻和事件时间均保留。
 
 - 状态：可运行；242 个单测（含架构依赖方向测试与 `tests/test_process_links.py` 进程链路回归测试）。默认 **2 趟**：容器元数据预扫 + 主趟；已修复 `emitted_to_graph` 滞后补写 `clone`、晚到 `clone` 逆扫回接已退出 `unknown`/`clone_ppid` 前驱、`execve` 按 `ppid` 补建父子 `clone` 边以及子进程段继承父进程 `exe_path`。
 - 主趟 16 列：`%proc.exepath` 取完整可执行路径，`%evt.rawres` 取统一结果，

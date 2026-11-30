@@ -696,6 +696,7 @@ class TSGReader:
             self._vid_cache: dict[tuple[int, str], Optional[int]] = {}
             self._pid_index: Optional[dict[tuple[str, int], list[tuple[int, str]]]] = None
             self._ppid_of: dict[str, int] = {}
+            self._subject_keys: dict[tuple[str, str], str | None] = {}
             self._net_protocols: Optional[dict[str, str]] = None
             self._kind_bounds: Optional[dict[int, tuple[int, int]]] = None
         except BaseException:
@@ -822,7 +823,12 @@ class TSGReader:
             parsed = _parse_process_key(key)
             if not parsed:
                 continue
-            _host, container, pid, start = parsed
+            host, container, pid, start = parsed
+            parts = key.split("|")
+            if len(parts) == 5 and parts[4]:
+                subject = (host, parts[4])
+                self._subject_keys[subject] = key if subject not in self._subject_keys else None
+                continue
             by_pid.setdefault((container, pid), []).append((start, key))
             if ppid_i > 0:
                 ppid_of[key] = ppid_i
@@ -831,6 +837,14 @@ class TSGReader:
 
     def parent_of_process(self, key: str) -> Optional[str]:
         self._ensure_pid_index()
+        parts = str(key).split("|")
+        if len(parts) == 5 and parts[4]:
+            vid = self.find_vertex_id("Process", key)
+            if vid is None:
+                return None
+            parent_uuid = self.vertex_props(vid).get("source_parent_subject_uuid")
+            parent = self._subject_keys.get((parts[0], parent_uuid)) if parent_uuid else None
+            return parent if parent != key else None
         ppid = self._ppid_of.get(str(key))
         if not ppid:
             return None

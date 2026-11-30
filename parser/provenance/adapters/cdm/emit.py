@@ -75,10 +75,12 @@ def _endpoints(cls: EdgeClass, proc: NodeKey, obj: NodeKey) -> tuple[NodeKey, No
 
 
 class CdmEmitter:
-    def __init__(self, host_id: str, index: ObjectIndex, options: EmitOptions) -> None:
+    def __init__(self, host_id: str, index: ObjectIndex, options: EmitOptions, *,
+                 subject_uuid_identity: bool = False) -> None:
         self.host = host_id
         self.index = index
         self.options = options
+        self.subject_uuid_identity = subject_uuid_identity
         self.counts: dict[str, int] = {
             "self_loop": 0,
             "path_missing": 0,
@@ -110,7 +112,11 @@ class CdmEmitter:
             "uid": uid or None,
             "euid": int(euid) if euid.isdigit() else None,
         }
-        key = ProcKey(self.host, CONTAINER_ID, subject.pid, subject.start_ns)
+        subject_uuid = subject.uuid.upper() if self.subject_uuid_identity else ""
+        if subject_uuid:
+            props["name"] = subject.name or None
+            props["source_parent_subject_uuid"] = subject.parent.upper() or None
+        key = ProcKey(self.host, CONTAINER_ID, subject.pid, subject.start_ns, subject_uuid)
         return key, Node(key, props)
 
     def file_node(self, rec: FileRec | None, *, path: str = "", ftype: str = "") -> tuple[FileKey, Node] | None:

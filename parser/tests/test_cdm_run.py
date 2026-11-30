@@ -11,7 +11,10 @@ sys.path.insert(0, str(ROOT))
 
 from provenance.adapters.cdm.mapping import EventTable  # noqa: E402
 from provenance.adapters.cdm.run import CdmRunOptions, run_cdm  # noqa: E402
+from provenance.adapters.tsg_writer import TSGGraphWriter  # noqa: E402
 from provenance.core.options import EmitOptions, GraphLimits  # noqa: E402
+from provenance.graph.store import GraphStore  # noqa: E402
+from parser.tsg_format import TSGReader  # noqa: E402
 
 HOST = "HOST-T"
 BASE_NS = 1_523_378_600_000_000_000
@@ -107,6 +110,51 @@ class RunOrderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.table = EventTable.load(ROOT / "data" / "cdm_events.toml")
+
+    def test_tsg_keeps_cdm_subjects_with_identical_pid_and_start_distinct(self):
+        def uuid_ref(value):
+            return {"com.bbn.tc.schema.avro.cdm18.UUID": value} if value else None
+
+        def subject(uuid, pid, name, parent=None):
+            return _record("Subject", {
+                "uuid": uuid, "type": "SUBJECT_PROCESS", "cid": pid, "hostId": HOST,
+                "startTimestampNanos": BASE_NS,
+                "parentSubject": uuid_ref(parent), "properties": {"map": {"name": name, "ppid": "1"}},
+            })
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "same-time.tar.gz"
+            output = Path(tmp) / "trace.tsg"
+            _pack(archive, [("x.json", [
+                subject("PARENT-A", 1, "parent-a"), subject("PARENT-B", 1, "parent-b"),
+                subject("BEFORE", 21, "before", "PARENT-A"),
+                subject("AFTER", 21, "after", "PARENT-A"),
+                _file("F-1", "/tmp/control"),
+                _write("E-PARENT-A", "PARENT-A", "F-1", BASE_NS, 1),
+                _write("E-PARENT-B", "PARENT-B", "F-1", BASE_NS, 1),
+                _record("Event", {"uuid": "E-EXEC", "type": "EVENT_EXECUTE", "hostId": HOST,
+                                  "timestampNanos": BASE_NS, "subject": uuid_ref("BEFORE"),
+                                  "predicateObject": uuid_ref("AFTER")}),
+                _record("Event", {"uuid": "E-SELF", "type": "EVENT_EXECUTE", "hostId": HOST,
+                                  "timestampNanos": BASE_NS, "subject": uuid_ref("AFTER"),
+                                  "predicateObject": uuid_ref("AFTER")}),
+            ])])
+            limits = GraphLimits()
+            graph = GraphStore(TSGGraphWriter(output), limits)
+            run_cdm(CdmRunOptions("same-time", HOST, str(archive), "same-time", out_dir=tmp,
+                                  subject_uuid_identity=True), limits, EmitOptions(), self.table, graph)
+            graph.close()
+            with TSGReader(output) as reader:
+                edge, = reader.find_edges_by_event_id(3)
+                self.assertEqual((edge.rel, edge.action, edge.start_ns, edge.end_ns),
+                                 ("p2p", "exec", BASE_NS, BASE_NS))
+                self.assertEqual(edge.src_key, f"{HOST}||21|{BASE_NS}|BEFORE")
+                self.assertEqual(edge.dst_key, f"{HOST}||21|{BASE_NS}|AFTER")
+                self.assertEqual(reader.parent_of_process(edge.dst_key), f"{HOST}||1|{BASE_NS}|PARENT-A")
+                after = reader.vertex_props(edge.dst_vid)
+                self.assertEqual((after["content"], after["exepath"], after["source_subject_uuid"]),
+                                 ("after", "<NA>", "AFTER"))
+                self.assertEqual(reader.find_edges_by_event_id(4), [])
 
     def _archive(self, tmp: str) -> Path:
         path = Path(tmp) / "order.tar.gz"

@@ -34,6 +34,7 @@ from provenance.adapters.cdm.archive import list_members  # noqa: E402
 from provenance.adapters.cdm.mapping import EventTable  # noqa: E402
 from provenance.adapters.cdm.run import CdmRunOptions, run_cdm  # noqa: E402
 from provenance.adapters.neo4j import Neo4jWriter  # noqa: E402
+from provenance.adapters.tsg_writer import TSGGraphWriter  # noqa: E402
 from provenance.core.options import (  # noqa: E402
     EmitOptions,
     GraphLimits,
@@ -45,7 +46,7 @@ from provenance.settings import load_dotenv  # noqa: E402
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="CDM18（DARPA TC E3）JSONL -> Neo4j 溯源图",
+        description="CDM18（DARPA TC E3）JSONL -> TSG 或 Neo4j 溯源图",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     ap.add_argument("--archive", required=False, help="tar.gz 归档路径")
@@ -65,7 +66,11 @@ def build_parser() -> argparse.ArgumentParser:
                          "否则关系唯一约束 (event_id, action) 撞号")
     ap.add_argument("--data-dir", default=str(ROOT / "data"), help="映射表目录")
     ap.add_argument("--out-dir", default="", help="报告目录（默认 output/parser-v2/<场景>-cdm）")
-    ap.add_argument("--dry-run", action="store_true", help="只解析，不写 Neo4j")
+    ap.add_argument("--dry-run", action="store_true", help="只解析，不写图")
+    ap.add_argument("--sink", choices=("neo4j", "tsg"), default="neo4j")
+    ap.add_argument("--tsg-out", type=Path, help="--sink tsg 的新 .tsg 输出文件")
+    ap.add_argument("--subject-uuid-identity", action="store_true",
+                    help="使用 CDM Subject UUID 区分进程版本（TSG）")
     ap.add_argument("--edge-batch", type=int, default=10_000)
     ap.add_argument("--vertex-batch", type=int, default=5_000)
     ap.add_argument("--node-registry-max", type=int, default=3_000_000)
@@ -127,6 +132,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.archive or not args.scenario:
         parser.error("--archive 与 --scenario 必填（--list-members 除外）")
+    if args.tsg_out and args.sink != "tsg":
+        parser.error("--tsg-out 需要 --sink tsg")
+    if args.subject_uuid_identity and args.sink != "tsg":
+        parser.error("--subject-uuid-identity 需要 --sink tsg")
+    if args.sink == "tsg" and not args.dry_run:
+        if not args.tsg_out or args.tsg_out.suffix.lower() != ".tsg":
+            parser.error("--sink tsg 需要显式指定 --tsg-out <新文件.tsg>")
+        if args.tsg_out.exists():
+            parser.error(f"TSG 文件已存在：{args.tsg_out}")
 
     archive_path = Path(args.archive)
     if not archive_path.is_file():
@@ -165,7 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     database = args.neo4j_database or f"attack-{args.scenario.lower().replace('_', '-')}"
 
     writer = None
-    if not args.dry_run:
+    if not args.dry_run and args.sink == "tsg":
+        writer = TSGGraphWriter(args.tsg_out, scenario=args.scenario, database=database, source_scap=str(archive_path))
+    elif not args.dry_run:
         options = Neo4jOptions(
             uri=args.neo4j_uri or os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687"),
             user=args.neo4j_user or os.environ.get("NEO4J_USER", "neo4j"),
@@ -201,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=args.out_dir,
             event_log=args.event_log,
             write_csv=not args.no_csv,
+            subject_uuid_identity=args.subject_uuid_identity,
         )
     )
 
@@ -208,11 +225,16 @@ def main(argv: list[str] | None = None) -> int:
           f"..{run_options.member_to if run_options.member_to is not None else 'end'}）", flush=True)
     try:
         payload = run_cdm(run_options, limits, emit_options, table, graph)
-    except Exception as exc:
+        graph.close()
+    except BaseException as exc:
+        if isinstance(writer, TSGGraphWriter):
+            writer.abort()
+        elif writer is not None:
+            writer.close()
+        if not isinstance(exc, Exception):
+            raise
         print(f"[BLOCKED] {exc}", file=sys.stderr)
         return 2
-    finally:
-        graph.close()
 
     events = payload["events"]
     graph_info = payload["graph"]
@@ -227,7 +249,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"CDM 缺口：{payload['gaps']}")
     print(f"耗时：{payload['elapsed_s']}s　报告：{payload['report_dir']}")
     if args.dry_run:
-        print("dry-run：未写库")
+        print("dry-run：未写图")
+    elif args.sink == "tsg":
+        print(f"已写入 TSG {args.tsg_out}", flush=True)
     else:
         print(f"已写入数据库 {database}"
               f"（节点 {graph_info['written_nodes']:,}，边 {graph_info['written_edges']:,}）")
