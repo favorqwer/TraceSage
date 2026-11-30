@@ -49,7 +49,7 @@ from attack_path.eval_paths import (
     summarize_with_break_stratification,
 )
 from attack_path.features import extract_node_observation
-from attack_path.params import fit_bn_parameters
+from attack_path.params import fit_bn_parameters, load_bn_params, save_bn_params
 from attack_path.prop_labels import derive_edge_prop_labels
 
 
@@ -133,6 +133,9 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rebuild", action="store_true", help="从原始输入完整重建（默认）")
     mode.add_argument("--reuse-cache", action="store_true", help="允许复用经过代码和输入指纹校验的场景缓存")
+    model_io = parser.add_mutually_exclusive_group()
+    model_io.add_argument("--load-model", type=Path, default=None, help="直接加载已保存模型文件进行评测（跳过拟合）")
+    model_io.add_argument("--save-model", type=Path, default=None, help="拟合完成后将模型参数保存至指定路径")
     args = parser.parse_args()
     t0 = time.perf_counter()
     scenarios = available_scenarios()
@@ -154,10 +157,18 @@ def main() -> None:
         source = "缓存" if reused else "重建"
         print(f"  [{idx:2d}/{len(scenarios)}] {sc:38s} | {source} | OpE={dag.stats.op_edges:5d} | pos={pl.positive_count:3d} neg={pl.confirmed_negative_count:4d} | {time.perf_counter()-ts:.1f}s", flush=True)
 
-    print("\n步骤 2/3：在全部 10 场景上拟合静态贝叶斯网络参数（全量拟合验证口径）...", flush=True)
-    tf = time.perf_counter()
-    params = fit_bn_parameters([(dag, pl) for _, _, dag, _, pl in loaded], l2_eta=1.0)
-    print(f"  参数拟合完成（耗时 {time.perf_counter()-tf:.2f}s）：{params.fit_stats}", flush=True)
+    if args.load_model is not None:
+        tf = time.perf_counter()
+        params = load_bn_params(args.load_model)
+        print(f"\n步骤 2/3：已直接加载模型 {args.load_model}（耗时 {time.perf_counter()-tf:.3f}s）：{params.fit_stats}", flush=True)
+    else:
+        print("\n步骤 2/3：在全部 10 场景上拟合静态贝叶斯网络参数（全量拟合验证口径）...", flush=True)
+        tf = time.perf_counter()
+        params = fit_bn_parameters([(dag, pl) for _, _, dag, _, pl in loaded], l2_eta=1.0)
+        print(f"  参数拟合完成（耗时 {time.perf_counter()-tf:.2f}s）：{params.fit_stats}", flush=True)
+        if args.save_model is not None:
+            saved = save_bn_params(params, args.save_model, metadata={"training_scenarios": scenarios})
+            print(f"  已保存拟合模型：{saved}", flush=True)
     print("  各操作类型截距 theta_r：", {k: round(v, 3) for k, v in params.theta_by_op.items()})
     print(f"  {len(params.beta)} 维边特征权重 beta：", [round(v, 3) for v in params.beta])
 

@@ -67,9 +67,11 @@ python -m unittest discover -s parser/tests -p "test_tsg.py"
 python -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"
 python -m unittest discover -s attack_path/tests -p "test_*.py"
 
-# 研究点二（attack_path）阶段一诊断与阶段三 10 场景端到端对比（零 Neo4j，直读 events_v2 与 .path_gt.json）
+# 研究点二（attack_path）阶段一诊断、训练存盘、独立查路径与阶段三评测（零 Neo4j）
 python -m attack_path.diagnose
-python -m attack_path.run_phase3
+python -m attack_path.train --threads 1 --reuse-cache --output output/attack-path-runs/bn_model_10scenarios.json
+python -m attack_path.infer --model output/attack-path-runs/bn_model_10scenarios.json --scenario <场景全名> --top-k 5
+python -m attack_path.run_phase3 --load-model output/attack-path-runs/bn_model_10scenarios.json --reuse-cache
 ```
 
 **历史 `provenance` 冻结基线复现 / 备份对照入口**（对应 `output/provenance-baseline/`）：

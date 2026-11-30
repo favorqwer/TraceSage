@@ -15,8 +15,12 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+import gzip
+import json
 import math
-from typing import Optional, Sequence
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any, Mapping, Optional, Sequence
 
 import numpy as np
 from scipy.optimize import minimize
@@ -117,6 +121,7 @@ class LearnedBNParams:
     prop_w2: Optional[np.ndarray] = None  # (H_p,)
     prop_b2: float = 0.0
     fit_stats: dict[str, float | int] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def _rich_mlp_input(
         self,
@@ -331,6 +336,94 @@ class LearnedBNParams:
             return self.leak_by_category.get("internal_op", 0.003)
         return self.leak_by_category.get(entry_category, 0.04)
 
+    def to_dict(self, *, metadata: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """将拟合完成的全部模型参数序列化为可落盘字典。"""
+        merged_meta = dict(self.metadata)
+        if metadata:
+            merged_meta.update(metadata)
+        return {
+            "format_version": MODEL_FORMAT_VERSION,
+            "model_type": MODEL_TYPE,
+            "metadata": merged_meta,
+            "params": {
+                "op_types": list(self.op_types),
+                "theta_by_op": {str(k): float(v) for k, v in self.theta_by_op.items()},
+                "beta": [float(v) for v in self.beta],
+                "p_a_given_x": _encode_tuple_table(self.p_a_given_x),
+                "p_h_given_ax": _encode_tuple_table(self.p_h_given_ax),
+                "p_s_given_ahx": _encode_tuple_table(self.p_s_given_ahx),
+                "p_h_given_x": _encode_tuple_table(self.p_h_given_x),
+                "p_s_given_x": _encode_tuple_table(self.p_s_given_x),
+                "leak_by_category": {str(k): float(v) for k, v in self.leak_by_category.items()},
+                "bg_profile": {
+                    "total": int(self.bg_profile.total),
+                    "counts": [
+                        [list(sig), int(cnt)]
+                        for sig, cnt in sorted(self.bg_profile.counts.items())
+                    ],
+                },
+                "mlp_op_to_idx": {str(k): int(v) for k, v in self.mlp_op_to_idx.items()},
+                "mlp_w1": _encode_array(self.mlp_w1),
+                "mlp_b1": _encode_array(self.mlp_b1),
+                "mlp_w2": _encode_array(self.mlp_w2),
+                "mlp_b2": float(self.mlp_b2),
+                "prop_w1": _encode_array(self.prop_w1),
+                "prop_b1": _encode_array(self.prop_b1),
+                "prop_w2": _encode_array(self.prop_w2),
+                "prop_b2": float(self.prop_b2),
+                "fit_stats": dict(self.fit_stats),
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> LearnedBNParams:
+        """从序列化字典恢复完整模型参数，校验格式版本与关键字段。"""
+        if payload.get("model_type") != MODEL_TYPE:
+            raise ValueError(f"不支持的模型类型：{payload.get('model_type')!r}")
+        if int(payload.get("format_version", -1)) != MODEL_FORMAT_VERSION:
+            raise ValueError(f"不支持的模型格式版本：{payload.get('format_version')!r}")
+        raw = payload["params"]
+        bg_raw = raw["bg_profile"]
+        bg_counts: Counter[tuple[str, str, str, str]] = Counter()
+        for sig, cnt in bg_raw["counts"]:
+            if len(sig) != 4:
+                raise ValueError(f"bg_profile 签名长度异常：{sig!r}")
+            bg_counts[(str(sig[0]), str(sig[1]), str(sig[2]), str(sig[3]))] = int(cnt)
+        bg = BackgroundProfile(counts=bg_counts, total=int(bg_raw["total"]))
+
+        return cls(
+            op_types=tuple(str(x) for x in raw["op_types"]),
+            theta_by_op={str(k): float(v) for k, v in raw["theta_by_op"].items()},
+            beta=tuple(float(v) for v in raw["beta"]),
+            p_a_given_x=_decode_tuple_table(raw["p_a_given_x"], 2),
+            p_h_given_ax=_decode_tuple_table(raw["p_h_given_ax"], 3),
+            p_s_given_ahx=_decode_tuple_table(raw["p_s_given_ahx"], 4),
+            p_h_given_x=_decode_tuple_table(raw["p_h_given_x"], 2),
+            p_s_given_x=_decode_tuple_table(raw["p_s_given_x"], 2),
+            leak_by_category={str(k): float(v) for k, v in raw["leak_by_category"].items()},
+            bg_profile=bg,
+            mlp_op_to_idx={str(k): int(v) for k, v in raw["mlp_op_to_idx"].items()},
+            mlp_w1=_decode_array(raw["mlp_w1"]),
+            mlp_b1=_decode_array(raw["mlp_b1"]),
+            mlp_w2=_decode_array(raw["mlp_w2"]),
+            mlp_b2=float(raw["mlp_b2"]),
+            prop_w1=_decode_array(raw["prop_w1"]),
+            prop_b1=_decode_array(raw["prop_b1"]),
+            prop_w2=_decode_array(raw["prop_w2"]),
+            prop_b2=float(raw["prop_b2"]),
+            fit_stats=dict(raw.get("fit_stats") or {}),
+            metadata=dict(payload.get("metadata") or {}),
+        )
+
+    def save(self, path: str | Path, *, metadata: Mapping[str, Any] | None = None) -> Path:
+        """将模型参数原子写入指定 JSON（或 .json.gz）文件。"""
+        return save_bn_params(self, path, metadata=metadata)
+
+    @classmethod
+    def load(cls, path: str | Path) -> LearnedBNParams:
+        """从指定 JSON（或 .json.gz）文件加载完整模型参数。"""
+        return load_bn_params(path)
+
 
 def fit_bn_parameters(
     training_items: Sequence[tuple[VersionedDAG, ScenarioPropLabels]],
@@ -338,6 +431,8 @@ def fit_bn_parameters(
     l2_eta: float = 1.0,
     min_op_samples_for_free_theta: int = 8,
     laplace_alpha: float = 1.0,
+    full_mlp_maxiter: int = 160,
+    prop_mlp_maxiter: int = 120,
 ) -> LearnedBNParams:
     """在给定的训练场景集合上拟合静态贝叶斯网络全部参数。"""
     # 1. 构建正常背景统计表（用于节点异常特征 a_i）
@@ -559,10 +654,10 @@ def fit_bn_parameters(
                 prop_rich_samples.append((ot, vec, 0.0, wn_q))
 
     mlp_w1, mlp_b1, mlp_w2, mlp_b2, full_opt_loss = _fit_2layer_mlp(
-        full_samples, h_dim=32, l2_coef=0.25, maxiter=160, seed=42
+        full_samples, h_dim=32, l2_coef=0.25, maxiter=max(1, int(full_mlp_maxiter)), seed=42
     )
     prop_w1, prop_b1, prop_w2, prop_b2, prop_mlp_loss = _fit_2layer_mlp(
-        prop_rich_samples, h_dim=24, l2_coef=0.45, maxiter=120, seed=7
+        prop_rich_samples, h_dim=24, l2_coef=0.45, maxiter=max(1, int(prop_mlp_maxiter)), seed=7
     )
 
     return LearnedBNParams(
@@ -597,3 +692,77 @@ def fit_bn_parameters(
             "opt_loss": round(opt_loss, 4),
         },
     )
+
+
+MODEL_FORMAT_VERSION = 1
+MODEL_TYPE = "attack_path_static_bn"
+
+
+def _encode_tuple_table(table: Mapping[tuple[int, ...], float]) -> list[list[Any]]:
+    return [[list(k), float(v)] for k, v in sorted(table.items())]
+
+
+def _decode_tuple_table(entries: Sequence[Any], expected_arity: int) -> dict[Any, float]:
+    out: dict[Any, float] = {}
+    for key_list, val in entries:
+        if len(key_list) != expected_arity:
+            raise ValueError(f"条件概率表键维度不匹配：期望 {expected_arity}，实际 {key_list!r}")
+        out[tuple(int(x) for x in key_list)] = float(val)
+    return out
+
+
+def _encode_array(arr: Optional[np.ndarray]) -> Optional[dict[str, Any]]:
+    if arr is None:
+        return None
+    return {
+        "shape": [int(d) for d in arr.shape],
+        "dtype": str(arr.dtype),
+        "data": arr.tolist(),
+    }
+
+
+def _decode_array(item: Optional[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    if item is None:
+        return None
+    dtype = np.dtype(str(item["dtype"]))
+    expected_shape = tuple(int(d) for d in item["shape"])
+    arr = np.asarray(item["data"], dtype=dtype)
+    if arr.shape != expected_shape:
+        raise ValueError(f"模型数组形状不匹配：期望 {expected_shape}，实际 {arr.shape}")
+    return arr
+
+
+def save_bn_params(
+    params: LearnedBNParams,
+    path: str | Path,
+    *,
+    metadata: Mapping[str, Any] | None = None,
+) -> Path:
+    """将拟合完成的 LearnedBNParams 原子保存为 JSON（支持 .json.gz 压缩）。"""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(params.to_dict(metadata=metadata), ensure_ascii=False, indent=2)
+    raw_bytes = gzip.compress(text.encode("utf-8")) if target.name.endswith(".gz") else text.encode("utf-8")
+    with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        try:
+            tmp.write(raw_bytes)
+            tmp.flush()
+            tmp.close()
+            tmp_path.replace(target)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    return target
+
+
+def load_bn_params(path: str | Path) -> LearnedBNParams:
+    """从磁盘 JSON（或 .json.gz）模型文件加载完整的 LearnedBNParams。"""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"模型文件不存在：{source}")
+    if source.name.endswith(".gz"):
+        with gzip.open(source, "rt", encoding="utf-8") as fh:
+            payload = json.load(fh)
+    else:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    return LearnedBNParams.from_dict(payload)
