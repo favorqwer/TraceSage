@@ -23,6 +23,22 @@
 - 召回与查准的分母不同，禁止合成单一的 F1 或「综合分」。
 - 两套系统对比时，两侧必须使用同一汇总口径与同一分母，并额外给出逐场景配对差值（新方法减基线），不得只比合并值。
 
+## DARPA 原始事件评测
+
+`tools/score_event_product.py` 使用 `event-v1` 按同一张图内的原始事件编号评分。
+每场 GT 必须有且只有一个已入图的调查起点（POI）。评分器将 POI 固定计入必选事件和它所属的步骤。
+只有实际输出的事件或最终图边包含该编号才得分。报告头部的调查起点信息只用于核对输入。
+相同编号重复输出只计一次。每步要求命中全部必选事件和每个活动组的至少一条成员。
+证据未确认的动作、辅助记录和单列的失败尝试保留在原始标注中。
+
+三个离线基线可以用同一个入口汇总。单场评分使用 `case`，指定 `--scenario`、`--method`、
+`--run` 和 `--out`。研究点一的 DARPA 报告同样使用 `case --method tracesage`。
+
+```powershell
+python tools/score_event_product.py --scope output/darpa-e3-final-evidence/scoring-scope.json batch `
+  --runs-dir output/darpa-e3-offline-baselines --out-dir output/darpa-e3-offline-baselines/event-v1
+```
+
 ## 研究点二路径级双阶段评测口径
 
 - 研究点二（`attack_path/`）面向路径推理与排序，评测实现于 `attack_path/eval_paths.py`，不适用上述研究点一三元组微平均公式，两组口径不得混用：
