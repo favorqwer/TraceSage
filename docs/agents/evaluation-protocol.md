@@ -26,6 +26,6 @@
 ## 研究点二路径级双阶段评测口径
 
 - 研究点二（`attack_path/`）面向路径推理与排序，评测实现于 `attack_path/eval_paths.py`，不适用上述研究点一三元组微平均公式，两组口径不得混用：
-  - **真值标准答案来源**：`path_groundtruth/<场景名>.path_gt.json`（由 `attack_path/path_gt_validator.py` 执行 6 项门禁校验）。
+  - **真值标准答案来源**：`groundtruth/<场景名>.path_gt.json`（由 `attack_path/path_gt_validator.py` 执行 6 项门禁校验）。
   - **阶段一指标（候选路径生成覆盖率）**：`cov(P)` 与 `cov(A)`，分别表示候选路径集合中至少存在一条完整命中主路径（`role="primary"`）或任一真值路径（全部 key steps 与 `poi` 精确对齐）的场景比例。
   - **阶段二指标（Top-K 排序质量）**：按模型最终分数降序排列，统计 `Hit@1 / @3 / @5 / @10`、`MRR`（首个命中真值路径名次倒数的全场景均值）、`FP@5 / @10`（前 5 / 10 名候选里未命中任何真值路径的比例）与单场景推理平均耗时，并按物理断链及 DAG 可达性输出 `all`、`complete_no_break` 等 5 子集分层汇总及 `>=80%` 关键步辅助观测口径。

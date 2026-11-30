@@ -73,7 +73,7 @@ TraceSage/
 ├── requirements.txt          # Python 依赖清单
 ├── .env                      # 数据库连接环境配置
 ├── attack/data/              # 各攻击场景 capture.scap 原始二进制捕获
-├── groundtruth/              # 10 个攻击场景人工标注标准答案
+├── groundtruth/              # 人工标注：子图级 *.groundtruth.json、路径级 *.path_gt.json
 ├── docs/                     # 图模型公理、攻击清单等设计文档
 │   └── agents/               # agent 操作契约：图模型、测试手册、评分口径
 ├── gt-annotator/             # groundtruth 标注与校验工具
