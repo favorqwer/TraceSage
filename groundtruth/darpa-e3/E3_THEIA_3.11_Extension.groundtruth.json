@@ -1,0 +1,979 @@
+{
+  "scenario": "E3_THEIA_3.11_Extension",
+  "official_report": "output/darpa-public-groundtruth/darpa/E3/TC_Ground_Truth_Report_E3_Update.pdf",
+  "section": "3.11",
+  "pdf_pages": [
+    23,
+    24,
+    25
+  ],
+  "public_sources": [
+    "ProvCTDG THEIA Browser Extension 原始事件标签",
+    "REAPr THEIA §3.11 及相关跨日进程链标签",
+    "DARPA E3 官方 §3.11"
+  ],
+  "scope_note": "按官方 §3.11 裁定 4 月 12 日各步骤。REAPr 有部分事件沿持久化进程归入 4 月 10 日的 Firefox 链，已根据官方章节和对象证据归到此处，避免跨案例重复。",
+  "scan": "theia-official/scan.json",
+  "poi": {
+    "host": "0A00063C-5254-00F0-0D60-000000000070",
+    "uuid": "52B5094D-48C0-2415-7FB8-680200000010",
+    "timestamp_ns": 1523553990720730450
+  },
+  "counts": {
+    "attempt": 1,
+    "required": 9,
+    "supporting": 4,
+    "activity_groups": 1,
+    "activity_events": 8,
+    "POI": 1
+  },
+  "steps": [
+    {
+      "id": "E1",
+      "description": "扩展访问及植入进程外连",
+      "groups": [],
+      "events": [
+        {
+          "uuid": "A93A3118-00BE-2415-ED64-620200000010",
+          "timestamp_ns": 1523551481573227177,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2765957,
+          "raw_type": "EVENT_CONNECT",
+          "refs": [
+            "7235B0B4-0200-0000-0000-000000000020",
+            "80370C6E-2D96-8D2B-B0CB-500000000040",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": "0",
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "3A3530B4-0200-0000-0000-000000000020"
+              ],
+              "pid": [
+                13682
+              ],
+              "start_ns": [
+                1523551481531939719
+              ],
+              "names": [
+                "/home/admin/Downloads/firefox/firefox"
+              ]
+            },
+            {
+              "kind": [
+                "NetFlowObject"
+              ],
+              "remote": [
+                "141.43.176.203"
+              ],
+              "endpoints": [
+                "128.55.12.110:38445->141.43.176.203:80"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [],
+          "reapr": [
+            "theia_3.11_fail:attack"
+          ],
+          "role": "attempt",
+          "rationale": "16:44 连接到官方列出的端点；REAPr 将这次活动标为失败尝试。"
+        },
+        {
+          "uuid": "9AD4E19D-4EBE-2415-E3F6-620200000010",
+          "timestamp_ns": 1523551818823619738,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2804787,
+          "raw_type": "EVENT_CONNECT",
+          "refs": [
+            "B33501B6-0200-0000-0000-000000000020",
+            "80370C6E-4396-8D2B-B0CB-500000000040",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": "0",
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "3A3530B4-0200-0000-0000-000000000020"
+              ],
+              "pid": [
+                13747
+              ],
+              "start_ns": [
+                1523551818780653216
+              ],
+              "names": [
+                "/home/admin/Downloads/firefox/firefox"
+              ]
+            },
+            {
+              "kind": [
+                "NetFlowObject"
+              ],
+              "remote": [
+                "141.43.176.203"
+              ],
+              "endpoints": [
+                "128.55.12.110:38467->141.43.176.203:80"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "16:50 的连接后，同一浏览器写入 gtcache，随后 shell 实例执行该文件并发起外连。公开来源对整段尝试成败的归类不同，四条原始活动均可核实。"
+        },
+        {
+          "uuid": "FF9BFBA0-4EBE-2415-E1F7-620200000010",
+          "timestamp_ns": 1523551818875640831,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2805045,
+          "raw_type": "EVENT_WRITE",
+          "refs": [
+            "B33501B6-0200-0000-0000-000000000020",
+            "0100D00F-B700-2800-0000-00002BDE0334",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": 166784,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "3A3530B4-0200-0000-0000-000000000020"
+              ],
+              "pid": [
+                13747
+              ],
+              "start_ns": [
+                1523551818780653216
+              ],
+              "names": [
+                "/home/admin/Downloads/firefox/firefox"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/etc/firefox/native-messaging-hosts/gtcache"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "16:50 的连接后，同一浏览器写入 gtcache，随后 shell 实例执行该文件并发起外连。公开来源对整段尝试成败的归类不同，四条原始活动均可核实。"
+        },
+        {
+          "uuid": "26E8DAA1-4EBE-2415-40F8-620200000010",
+          "timestamp_ns": 1523551818890274854,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2805149,
+          "raw_type": "EVENT_EXECUTE",
+          "refs": [
+            "B53501B6-0200-0000-0000-000000000020",
+            "0100D00F-B700-2800-0000-00002BDE0334",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "B43501B6-0200-0000-0000-000000000020"
+              ],
+              "pid": [
+                13749
+              ],
+              "start_ns": [
+                1523551818878561476
+              ],
+              "names": [
+                "/bin/dash"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/etc/firefox/native-messaging-hosts/gtcache"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "16:50 的连接后，同一浏览器写入 gtcache，随后 shell 实例执行该文件并发起外连。公开来源对整段尝试成败的归类不同，四条原始活动均可核实。"
+        },
+        {
+          "uuid": "BD0BEDA1-4EBE-2415-57F8-620200000010",
+          "timestamp_ns": 1523551818891463613,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2805183,
+          "raw_type": "EVENT_CONNECT",
+          "refs": [
+            "B53501B6-0200-0000-0000-000000000020",
+            "80370C6E-39C2-9299-4497-500000000040",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": "0",
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "B43501B6-0200-0000-0000-000000000020"
+              ],
+              "pid": [
+                13749
+              ],
+              "start_ns": [
+                1523551818878561476
+              ],
+              "names": [
+                "/bin/dash"
+              ]
+            },
+            {
+              "kind": [
+                "NetFlowObject"
+              ],
+              "remote": [
+                "146.153.68.151"
+              ],
+              "endpoints": [
+                "128.55.12.110:49721->146.153.68.151:80"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "16:50 的连接后，同一浏览器写入 gtcache，随后 shell 实例执行该文件并发起外连。公开来源对整段尝试成败的归类不同，四条原始活动均可核实。"
+        }
+      ],
+      "evidence_gap": null
+    },
+    {
+      "id": "E2",
+      "description": "xdev、wdev、memtrace 相关文件操作及失败的注入尝试",
+      "groups": [],
+      "events": [
+        {
+          "uuid": "2DC0BB3B-B1BE-2415-B869-630200000010",
+          "timestamp_ns": 1523552242378719277,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2835049,
+          "raw_type": "EVENT_WRITE",
+          "refs": [
+            "ED35A9B7-0200-0000-0000-000000000020",
+            "0100D00F-A84B-1E00-0000-000049134A16",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": 166640,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                13805
+              ],
+              "start_ns": [
+                1523552242378056215
+              ],
+              "names": [
+                "/home/admin/profile (deleted)"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/wdev"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [],
+          "reapr": [
+            "theia_3.3_success_gatech_profile:attack"
+          ],
+          "role": "required",
+          "rationale": "原始文件对象、写入及时间对应官方的 wdev 和 memtrace.so 暂存步骤。"
+        },
+        {
+          "uuid": "01FD23F0-FDBE-2415-1B13-640200000010",
+          "timestamp_ns": 1523552571822963969,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2879993,
+          "raw_type": "EVENT_WRITE",
+          "refs": [
+            "5336F2B8-0200-0000-0000-000000000020",
+            "0100D00F-A60F-2400-0000-0000A43DD030",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": 166640,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "01000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                13907
+              ],
+              "start_ns": [
+                1523552571822661419
+              ],
+              "names": [
+                "/etc/firefox/native-messaging-hosts/gtcache"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/tmp/memtrace.so"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "原始文件对象、写入及时间对应官方的 wdev 和 memtrace.so 暂存步骤。"
+        },
+        {
+          "uuid": "52CD7310-E7BE-2415-C584-630200000010",
+          "timestamp_ns": 1523552473580817746,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2842079,
+          "raw_type": "EVENT_UNLINK",
+          "refs": [
+            "033690B8-0200-0000-0000-000000000020",
+            "0100D00F-1D12-1E00-0000-00009F8F0C12",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "01000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                13827
+              ],
+              "start_ns": [
+                1523552473580730605
+              ],
+              "names": [
+                "/etc/firefox/native-messaging-hosts/gtcache"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/xdev"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "supporting",
+          "rationale": "观察到官方列出的文件清理相关调用，无法由这些调用单独证明注入成败。"
+        },
+        {
+          "uuid": "63B9DC37-EABE-2415-5685-630200000010",
+          "timestamp_ns": 1523552487126907235,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2842233,
+          "raw_type": "EVENT_UNLINK",
+          "refs": [
+            "07369EB8-0200-0000-0000-000000000020",
+            "0100D00F-1D12-1E00-0000-00009F8F0C12",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                13831
+              ],
+              "start_ns": [
+                1523552487126822872
+              ],
+              "names": [
+                "/home/admin/profile (deleted)"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/xdev"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [],
+          "reapr": [
+            "theia_3.3_success_gatech_profile:attack"
+          ],
+          "role": "supporting",
+          "rationale": "观察到官方列出的文件清理相关调用，无法由这些调用单独证明注入成败。"
+        },
+        {
+          "uuid": "4850F9E4-EABE-2415-8085-630200000010",
+          "timestamp_ns": 1523552490031239240,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 2842277,
+          "raw_type": "EVENT_UNLINK",
+          "refs": [
+            "0836A1B8-0200-0000-0000-000000000020",
+            "0100D00F-A84B-1E00-0000-000049134A16",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                13832
+              ],
+              "start_ns": [
+                1523552490031160777
+              ],
+              "names": [
+                "/home/admin/profile (deleted)"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/wdev"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [],
+          "reapr": [
+            "theia_3.3_success_gatech_profile:attack"
+          ],
+          "role": "supporting",
+          "rationale": "观察到官方列出的文件清理相关调用，无法由这些调用单独证明注入成败。"
+        },
+        {
+          "uuid": "57E85E34-69BF-2415-C74E-660200000010",
+          "timestamp_ns": 1523553032529176663,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 3033853,
+          "raw_type": "EVENT_UNLINK",
+          "refs": [
+            "CB37BFBA-0200-0000-0000-000000000020",
+            "0100D00F-A60F-2400-0000-0000A43DD030",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "01000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                14283
+              ],
+              "start_ns": [
+                1523553032529092053
+              ],
+              "names": [
+                "/etc/firefox/native-messaging-hosts/gtcache"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/tmp/memtrace.so"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:failure"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "supporting",
+          "rationale": "观察到官方列出的文件清理相关调用，无法由这些调用单独证明注入成败。"
+        }
+      ],
+      "evidence_gap": "官方写明对 sshd 的注入尝试失败，尚未将每次尝试绑定到唯一的原始事件。"
+    },
+    {
+      "id": "E3",
+      "description": "写入并执行 mail",
+      "groups": [],
+      "events": [
+        {
+          "uuid": "C284C9F8-C0BF-2415-3276-670200000010",
+          "timestamp_ns": 1523553409486652610,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 3111468,
+          "raw_type": "EVENT_WRITE",
+          "refs": [
+            "223838BC-0200-0000-0000-000000000020",
+            "0100D00F-A84B-1E00-0000-00008C1CB31C",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": 95015,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                14370
+              ],
+              "start_ns": [
+                1523553409486263972
+              ],
+              "names": [
+                "/home/admin/profile (deleted)"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/mail"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:success"
+          ],
+          "reapr": [
+            "theia_3.3_success_gatech_profile:attack",
+            "theia_3.3_success_gatech_profile:attack"
+          ],
+          "role": "required",
+          "rationale": "先写入 /var/log/mail，再记录到该文件被执行，时间符合官方约 17:17 的说明。"
+        },
+        {
+          "uuid": "D3225666-C4BF-2415-2778-670200000010",
+          "timestamp_ns": 1523553424209486547,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 3112041,
+          "raw_type": "EVENT_EXECUTE",
+          "refs": [
+            "283847BC-0200-0000-0000-000000000020",
+            "0100D00F-A84B-1E00-0000-00008C1CB31C",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                14376
+              ],
+              "start_ns": [
+                1523553424209464226
+              ],
+              "names": [
+                "/var/log/mail"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/mail"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:success"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "先写入 /var/log/mail，再记录到该文件被执行，时间符合官方约 17:17 的说明。"
+        }
+      ],
+      "evidence_gap": null
+    },
+    {
+      "id": "E4",
+      "description": "mail 回连及扫描活动",
+      "groups": [
+        {
+          "criterion": {
+            "subjects": [
+              "283847BC-0200-0000-0000-000000000020"
+            ],
+            "types": [
+              "EVENT_CONNECT"
+            ],
+            "remote_prefix": "128.55.12.",
+            "start_ns": 1523553424221490754,
+            "end_ns": 1523553990720730450,
+            "rationale": "同一 mail 进程在回连后向官方扫描范围内、能解析的本地子网远端发起连接。"
+          },
+          "events": [
+            {
+              "uuid": "DD63A9B4-F4BF-2415-B7F6-670200000010",
+              "timestamp_ns": 1523553631681995741,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3146332,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-75BC-8037-0C6E-160000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "96D1C2B4-F4BF-2415-F1F6-670200000010",
+              "timestamp_ns": 1523553631683662230,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3146393,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-3BD4-8037-0C6E-500000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "C7DD34B5-F4BF-2415-94F7-670200000010",
+              "timestamp_ns": 1523553631691136455,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3146623,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-239B-8037-0C6E-6F0000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "DD6A4BC8-F9BF-2415-E921-680200000010",
+              "timestamp_ns": 1523553653486217949,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3157748,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-49C6-8037-0C6E-0D1700000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "6726D117-FBBF-2415-7C22-680200000010",
+              "timestamp_ns": 1523553659115349607,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3157899,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-08D7-8037-0C6E-160000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "6DDAE917-FBBF-2415-B622-680200000010",
+              "timestamp_ns": 1523553659116968557,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3157960,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-8580-8037-0C6E-500000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "40474918-FBBF-2415-5123-680200000010",
+              "timestamp_ns": 1523553659123222336,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3158179,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-B6B5-8037-0C6E-6F0000000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            },
+            {
+              "uuid": "129ECA1C-FBBF-2415-523A-680200000010",
+              "timestamp_ns": 1523553659198807570,
+              "host": "0A00063C-5254-00F0-0D60-000000000070",
+              "member": "ta1-theia-e3-official-6r.json.8",
+              "line": 3164256,
+              "raw_type": "EVENT_CONNECT",
+              "refs": [
+                "283847BC-0200-0000-0000-000000000020",
+                "80370C6E-A4DD-8037-0C6E-0D1700000040",
+                "00000000-0000-0000-0000-000000000000"
+              ],
+              "rc": "-115",
+              "size": null
+            }
+          ],
+          "count": 8
+        }
+      ],
+      "events": [
+        {
+          "uuid": "424E0D67-C4BF-2415-3978-670200000010",
+          "timestamp_ns": 1523553424221490754,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 3112069,
+          "raw_type": "EVENT_CONNECT",
+          "refs": [
+            "283847BC-0200-0000-0000-000000000020",
+            "80370C6E-D2AA-9534-C617-500000000040",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": "0",
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                14376
+              ],
+              "start_ns": [
+                1523553424209464226
+              ],
+              "names": [
+                "/var/log/mail"
+              ]
+            },
+            {
+              "kind": [
+                "NetFlowObject"
+              ],
+              "remote": [
+                "149.52.198.23"
+              ],
+              "endpoints": [
+                "128.55.12.110:43730->149.52.198.23:80"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [
+            "browser_extension:success"
+          ],
+          "reapr": [
+            "theia_3.11_success:attack"
+          ],
+          "role": "required",
+          "rationale": "已核实的 mail 进程实例连接到官方 MicroAPT 回连端点，原始返回值为零。"
+        }
+      ],
+      "evidence_gap": "同一进程存在大量返回 -115 且远端不明的记录，不能用来确认具体扫描目标。"
+    },
+    {
+      "id": "E5",
+      "description": "清理 mail",
+      "groups": [],
+      "events": [
+        {
+          "uuid": "52B5094D-48C0-2415-7FB8-680200000010",
+          "timestamp_ns": 1523553990720730450,
+          "host": "0A00063C-5254-00F0-0D60-000000000070",
+          "member": "ta1-theia-e3-official-6r.json.8",
+          "line": 3197046,
+          "raw_type": "EVENT_UNLINK",
+          "refs": [
+            "55387DBE-0200-0000-0000-000000000020",
+            "0100D00F-A84B-1E00-0000-00008C1CB31C",
+            "00000000-0000-0000-0000-000000000000"
+          ],
+          "rc": null,
+          "size": null,
+          "entities": [
+            {
+              "kind": [
+                "Subject"
+              ],
+              "parent": [
+                "05000000-0000-0000-0000-000000000020"
+              ],
+              "pid": [
+                14421
+              ],
+              "start_ns": [
+                1523553990720651877
+              ],
+              "names": [
+                "/home/admin/profile (deleted)"
+              ]
+            },
+            {
+              "kind": [
+                "FileObject"
+              ],
+              "names": [
+                "/var/log/mail"
+              ]
+            },
+            {}
+          ],
+          "provctdg": [],
+          "reapr": [
+            "theia_3.3_success_gatech_profile:attack",
+            "theia_3.3_success_gatech_profile:attack"
+          ],
+          "role": "POI",
+          "rationale": "官方 §3.11 约 17:26 的 mail 删除操作，原始文件与执行步骤的对象 UUID 一致。"
+        }
+      ],
+      "evidence_gap": null
+    }
+  ]
+}
