@@ -85,18 +85,24 @@ def clear_frozen_cache() -> None:
 
 
 def load_fold_rule_stats(scenario: str, fold_library_path: str | Path,
-                         motif_ids: Optional[Iterable[str]] = None) -> Dict[str, RuleStats]:
+                         motif_ids: Optional[Iterable[str]] = None, *,
+                         external_holdout: bool = False) -> Dict[str, RuleStats]:
     """加载冻结覆盖表，按测场景去掉整块位，计算指定规则（默认 selected）的统计。"""
     from run_loo_folds import offsets_of
 
     _name, _lib_path, payload, bm, _store = _load_frozen_cached()
-    order, offsets = offsets_of(payload, bm)
-    if scenario not in offsets:
-        raise KeyError(f"场景不在冻结覆盖表中：{scenario}")
-    size = int(payload["pool_sizes"][scenario])
-    mask = fold_mask(int(bm["total"]), int(offsets[scenario]), size)
-
-    fold = json.loads(Path(fold_library_path).read_text(encoding="utf-8"))
+    _, offsets = offsets_of(payload, bm)
+    path = Path(fold_library_path)
+    if external_holdout:
+        if scenario in offsets or path.resolve() != _lib_path.resolve():
+            raise ValueError("外部测试只能读取不含测试场景的冻结全量规则库")
+        fold = payload
+        mask = fold_mask(int(bm["total"]), 0, 0)
+    else:
+        if scenario not in offsets:
+            raise KeyError(f"场景不在冻结覆盖表中：{scenario}")
+        mask = fold_mask(int(bm["total"]), int(offsets[scenario]), int(payload["pool_sizes"][scenario]))
+        fold = json.loads(path.read_text(encoding="utf-8"))
     if motif_ids is None:
         motif_ids = [str(x) for x in (fold.get("selected") or [])]
     return compute_rule_stats(

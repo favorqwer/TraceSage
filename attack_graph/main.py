@@ -54,7 +54,7 @@ def _guarded_judge_bundles(model, items, listing, *, budget):
 
 def run_scenario(scenario: str, *, output: str | None = None,
                  fold: str | None = None, replay_trace: str | None = None,
-                 request_limit: int | None = None) -> dict:
+                 request_limit: int | None = None, score_triplets: bool = True) -> dict:
     """执行一个场景的正式调查。"""
     global _ORIGINAL_JUDGE_BUNDLES
     cfg.load_dotenv()
@@ -81,6 +81,7 @@ def run_scenario(scenario: str, *, output: str | None = None,
         out_path=str(out_path),
         replay_trace=replay_trace,
         config=cfg_obj,
+        score_triplets=score_triplets,
     )
     ctx.budget.request_limit = request_limit
     runner = InvestigationRunner(render_hook=rag_render.render)
@@ -105,6 +106,7 @@ def main() -> int:
     parser.add_argument("--preflight", action="store_true",
                         help="执行候选抽取与证据准备，输出模型批次的结构上界")
     parser.add_argument("--request-limit", type=int, help="模型请求达到上限即停止运行")
+    parser.add_argument("--external-event-scoring", action="store_true", help="保存原生调查结果，由调用方执行事件级评分")
     args = parser.parse_args()
     if args.preflight:
         if args.output or args.replay_trace or args.request_limit is not None:
@@ -137,7 +139,7 @@ def main() -> int:
         return 0
     result = run_scenario(
         args.scenario, output=args.output, fold=args.fold, replay_trace=args.replay_trace,
-        request_limit=args.request_limit,
+        request_limit=args.request_limit, score_triplets=not args.external_event_scoring,
     )
     print("RAG_RESULT " + json.dumps(result, ensure_ascii=False))
     return 0

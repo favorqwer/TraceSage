@@ -617,8 +617,9 @@ class TSGSource:
             dst_kind=dst_ft,
         )
 
-    def find_poi(self, *, kind: str, rel: str, syscall: str, key: str) -> list[dict[str, Any]]:
-        return self._reader.find_poi(kind=kind, rel=rel, syscall=syscall, key=key)
+    def find_poi(self, *, kind: str, rel: str, syscall: str, key: str,
+                 event_id: int | None = None) -> list[dict[str, Any]]:
+        return self._reader.find_poi(kind=kind, rel=rel, syscall=syscall, key=key, event_id=event_id)
 
     def parent_of_process(self, key: str) -> Optional[str]:
         return self._reader.parent_of_process(key)

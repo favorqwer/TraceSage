@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from rag.schema import Hop, Motif
-from rag.stats import RuleStats, load_fold_rule_stats
+from rag.stats import load_fold_rule_stats
 
 
 def _roles_and_syscalls(m: Dict[str, Any]) -> tuple[int, List[str], List[str], List[Hop]]:
@@ -39,7 +39,8 @@ def _roles_and_syscalls(m: Dict[str, Any]) -> tuple[int, List[str], List[str], L
 
 
 def build_fold_kg(scenario: str, fold_library_path: str | Path, *,
-                  version: str = "kg-v1", include_candidates: bool = False) -> Dict[str, Any]:
+                  version: str = "kg-v1", include_candidates: bool = False,
+                  external_holdout: bool = False) -> Dict[str, Any]:
     """构建单个折的 KG 快照。
 
     `include_candidates=False` 时只收录 `selected`（检索只应使用准入规则）；
@@ -51,8 +52,10 @@ def build_fold_kg(scenario: str, fold_library_path: str | Path, *,
 
     wanted = [str(m.get("id") or "") for m in all_motifs
               if include_candidates or str(m.get("id") or "") in selected]
-    stats: Dict[str, RuleStats] = load_fold_rule_stats(
-        scenario, fold_library_path, motif_ids=wanted)
+    if external_holdout:
+        stats = load_fold_rule_stats(scenario, fold_library_path, motif_ids=wanted, external_holdout=True)
+    else:
+        stats = load_fold_rule_stats(scenario, fold_library_path, motif_ids=wanted)
 
     motifs: List[Motif] = []
     hops: List[Hop] = []

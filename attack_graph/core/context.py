@@ -37,6 +37,7 @@ class PipelineContext:
     config: PipelineConfig = field(default_factory=PipelineConfig)
     budget: LlmBudget = field(default_factory=LlmBudget)
     t0: float = field(default_factory=time.time)
+    score_triplets: bool = True
 
     # 运行期状态
     matcher: Optional[Any] = None

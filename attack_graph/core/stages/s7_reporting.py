@@ -81,7 +81,8 @@ def run(
     confirmed_edges_list = list(report["edges"])
     unexcluded_edges_list = list(report["unexcluded"])
     report["edges"] = merge_report_edges(confirmed_edges_list + unexcluded_edges_list)
-    report["scoring_protocol"] = scorer.rm.SCORING_PROTOCOL
+    if ctx.score_triplets:
+        report["scoring_protocol"] = scorer.rm.SCORING_PROTOCOL
     report["stats"]["retained_count"] = len(report["edges"])
     report["stats"]["llm_request_attempts"] = ctx.budget.request_attempts
     report["stats"]["llm_tokens_in"] = ctx.budget.tokens_in
@@ -110,7 +111,7 @@ def run(
             if tsg_path and Path(tsg_path).is_file():
                 if str(cfg.REPO_ROOT) not in sys.path:
                     sys.path.insert(0, str(cfg.REPO_ROOT))
-                from tsg.format import TSGReader
+                from parser.tsg_format import TSGReader
                 with TSGReader(tsg_path) as tsg_r:
                     for ev in raw_events:
                         for kind, key in ((ev["src_kind"], ev["src_key"]), (ev["dst_kind"], ev["dst_key"])):
@@ -139,6 +140,18 @@ def run(
         events_count = len(events_payload["events"])
 
     save_report(report, ctx.out_path, overwrite=False)
+    summary = {
+        "scenario": ctx.scenario,
+        "confirmed_edges": len(final_confirmed_map),
+        "retained_edges": report["stats"]["retained_count"],
+        "temporal_pruning": temporal_stats,
+        "llm_calls": ctx.budget.calls,
+        "elapsed": elapsed,
+        "report_file": ctx.out_path,
+        **({"events_file": events_file, "retained_events": events_count} if events_file is not None else {}),
+    }
+    if not ctx.score_triplets:
+        return summary
     # 官方评分
     gt_path = str(cfg.REPO_ROOT / f"groundtruth/{ctx.scenario}.groundtruth.json")
     ev = scorer.evaluate(ctx.out_path, gt_path, scenario=ctx.scenario)
@@ -154,7 +167,7 @@ def run(
     )
 
     return {
-        "scenario": ctx.scenario,
+        **summary,
         "scoring_protocol": scorer.rm.SCORING_PROTOCOL,
         "recall": ev["recall"],
         "steps_hit": ev["steps_hit"],
@@ -166,11 +179,4 @@ def run(
         "precision": ev["precision"],
         "correct_edges": ev["correct_edges"],
         "reported_triples": ev["reported_triples"],
-        "confirmed_edges": len(final_confirmed_map),
-        "retained_edges": report["stats"]["retained_count"],
-        "temporal_pruning": temporal_stats,
-        "llm_calls": ctx.budget.calls,
-        "elapsed": elapsed,
-        "report_file": ctx.out_path,
-        **({"events_file": events_file, "retained_events": events_count} if events_file is not None else {}),
     }

@@ -30,7 +30,7 @@ from parser.tsg_format import tsg_dir  # noqa: E402
 
 CONFIG_DIR = NAVIGATOR_DIR / "config"
 CONFIG_FILE = CONFIG_DIR / "navigator.toml"
-SCENARIOS_FILE = CONFIG_DIR / "scenarios.json"
+SCENARIOS_FILE = Path(os.environ.get("TRACESAGE_SCENARIOS_FILE") or (CONFIG_DIR / "scenarios.json"))
 PROMPTS_DIR = CONFIG_DIR / "prompts"
 RULES_DIR = CONFIG_DIR
 WORK_DIR = REPO_ROOT / "tmp" / "provenance"
@@ -356,7 +356,8 @@ class EndpointSpec:
     raw: dict = field(default_factory=dict, repr=False)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"kind": self.kind, "rel": self.rel, "syscall": self.syscall, "key": self.key}
+        return {"kind": self.kind, "rel": self.rel, "syscall": self.syscall, "key": self.key,
+                **({"event_id": self.raw["event_id"]} if "event_id" in self.raw else {})}
 
 
 @dataclass(frozen=True)
@@ -377,6 +378,8 @@ def _endpoint_spec(node: Any) -> EndpointSpec:
     key = node.get("file_id") or node.get("network_id") or node.get("key") or ""
     if not (kind and rel and syscall and key):
         raise ValueError(f"场景端点缺字段（kind/rel/syscall/file_id|network_id）：{node!r}")
+    if "event_id" in node and (type(node["event_id"]) is not int or node["event_id"] <= 0):
+        raise ValueError("场景端点的 event_id 必须为正整数")
     return EndpointSpec(kind=kind, rel=rel, syscall=syscall, key=str(key), raw=dict(node))
 
 

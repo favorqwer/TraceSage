@@ -1035,7 +1035,8 @@ class TSGReader:
             idx += 1
         return out
 
-    def find_poi(self, *, kind: str, rel: str, syscall: str, key: str) -> list[dict[str, Any]]:
+    def find_poi(self, *, kind: str, rel: str, syscall: str, key: str,
+                 event_id: int | None = None) -> list[dict[str, Any]]:
         kind_label = {"file": "File", "network": "Network"}.get(kind.lower(), kind)
         rel_code = REL_CODES[rel]
         vids: list[int] = []
@@ -1052,7 +1053,7 @@ class TSGReader:
         for vid in vids:
             o_vp = self.vertex_props(vid)
             for rec in self.iter_block_raw(vid, -1, (1 << 63) - 1, outgoing=False):
-                if rec[8] != rel_code:
+                if rec[8] != rel_code or (event_id is not None and rec[1] != event_id):
                     continue
                 sc = self._syscalls[rec[6]] if rec[6] < len(self._syscalls) else ""
                 act = self._actions[rec[7]] if rec[7] < len(self._actions) else ""
