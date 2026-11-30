@@ -49,6 +49,7 @@ def preprocess_dependency_graph(
                 et=e.et,
                 count=e.count,
                 is_poi=e.is_poi or (idx in graph.poi_edge_indices),
+                event_ids=list(e.event_ids),
             )
         else:
             if e.st < existing.st:
@@ -56,6 +57,7 @@ def preprocess_dependency_graph(
             if e.et > existing.et:
                 existing.et = e.et
             existing.count += e.count
+            existing.event_ids.extend(e.event_ids)
             if e.is_poi or (idx in graph.poi_edge_indices):
                 existing.is_poi = True
 

@@ -134,6 +134,7 @@ def extract_backward_dependency_graph(
     target_key = str(poi.get("file_id") or poi.get("network_id") or poi.get("key") or "")
     target_rel = str(poi["rel"]).lower()
     target_syscall = str(poi["syscall"])
+    target_event_id = poi.get("event_id")
 
     with TSGReader(path) as reader:
         target_vid = reader.find_vertex_id(target_kind, target_key)
@@ -150,7 +151,7 @@ def extract_backward_dependency_graph(
         for rec in reader.iter_block_raw(target_vid, -1, max_i64, outgoing=want_out):
             peer_vid, eid, start_ns, _res, dur_ns, extra_off, sid, _aid, rel_code, flags = rec
             rel = REL_BY_CODE[rel_code]
-            if rel != target_rel:
+            if rel != target_rel or (target_event_id is not None and eid != target_event_id):
                 continue
             sc = syscalls[sid] if sid < len(syscalls) else ""
             if sc != target_syscall:

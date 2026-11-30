@@ -155,6 +155,7 @@ def run_depcomm_scenario(
     out_dir: Path,
     tsg_path: Optional[Path] = None,
     config: Optional[DepcommConfig] = None,
+    poi_spec: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Execute full 5-stage DEPCOMM pipeline on one scenario `.tsg` and save artifacts."""
     cfg = config or DepcommConfig()
@@ -163,7 +164,7 @@ def run_depcomm_scenario(
 
     # Stage 1: Dependency Graph Generation
     t0 = time.perf_counter()
-    raw_graph = extract_backward_dependency_graph(scenario, tsg_path=tsg_path)
+    raw_graph = extract_backward_dependency_graph(scenario, tsg_path=tsg_path, poi_spec=poi_spec)
     timings["dep_graph_construction_s"] = round(time.perf_counter() - t0, 4)
 
     # Stage 2: Pre-processing
@@ -277,8 +278,11 @@ def run_depcomm_scenario(
     mode_b_dir.mkdir(parents=True, exist_ok=True)
     meta_dir.mkdir(parents=True, exist_ok=True)
 
+    mode_a_report = {"scenario": scenario, "mode": "poi_connected", "edges": mode_a_rows}
+    if poi_spec is not None:
+        mode_a_report["event_ids"] = sorted({eid for edge in mode_a_edges for eid in edge.event_ids})
     (mode_a_dir / f"{scenario}.json").write_text(
-        json.dumps({"scenario": scenario, "mode": "poi_connected", "edges": mode_a_rows}, ensure_ascii=False),
+        json.dumps(mode_a_report, ensure_ascii=False),
         encoding="utf-8",
     )
     (mode_b_dir / f"{scenario}.json").write_text(

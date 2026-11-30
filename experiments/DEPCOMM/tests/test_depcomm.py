@@ -43,8 +43,8 @@ def _make_synthetic_graph() -> DependencyGraph:
         EdgeRec(1, 4, "p2p", "clone", 200, 201),
         EdgeRec(1, 5, "p2p", "clone", 220, 221),
         # Task 1: tar writes /tmp/upload.tar (parallel writes), curl reads it and sends to network (POI)
-        EdgeRec(2, 10, "p2f", "write", 110, 112),
-        EdgeRec(2, 10, "p2f", "write", 113, 115),
+        EdgeRec(2, 10, "p2f", "write", 110, 112, event_ids=[7]),
+        EdgeRec(2, 10, "p2f", "write", 113, 115, event_ids=[8]),
         EdgeRec(10, 3, "f2p", "read", 130, 132),
         EdgeRec(3, 20, "p2n", "sendto", 140, 145, is_poi=True),
         # Task 2: two identical vim children writing /tmp/note.txt
@@ -72,6 +72,8 @@ class TestDepcomm(unittest.TestCase):
         self.assertNotIn(11, pg.nodes)
         self.assertIn(10, pg.nodes)  # written file kept
         self.assertEqual(len(pg.poi_edge_indices), 1)
+        merged_write = next(edge for edge in pg.edges if (edge.src, edge.dst) == (2, 10))
+        self.assertEqual(merged_write.event_ids, [7, 8])
 
     def test_walk_schemes_s2_and_s4(self) -> None:
         g = _make_synthetic_graph()
