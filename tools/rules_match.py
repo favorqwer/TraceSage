@@ -53,8 +53,12 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "parser"))
 sys.path.insert(0, str(ROOT / "provenance"))
+
+from parser.tsg_format import tsg_dir  # noqa: E402
 
 from provenance.core.syscalls import (  # noqa: E402
     CREATE_ALWAYS, OPEN_FAMILY, canonical_syscall,
@@ -244,9 +248,7 @@ class VertexKinds:
     def for_tsg(cls, tsg_path, database=None):
         """从单文件 .tsg 索引直接读取全部顶点的内容与种类（零 Neo4j 依赖）。"""
         import sys
-        if str(ROOT) not in sys.path:
-            sys.path.insert(0, str(ROOT))
-        from tsg.format import TSGReader
+        from parser.tsg_format import TSGReader
 
         mapping = {}
         try:
@@ -299,11 +301,11 @@ class VertexKinds:
 
     @classmethod
     def for_gt(cls, gt, database=None):
-        """优先从单文件 graphs/<scenario>.tsg 读取顶点种类，缺失时才回退旧数据库。"""
+        """优先从单文件 output/parser-v2/<scenario>.tsg 读取顶点种类，缺失时才回退旧数据库。"""
         scenario = gt.get("scenario")
         db = database or scenario_database(scenario)
         if scenario:
-            tsg_file = ROOT / "graphs" / f"{scenario}.tsg"
+            tsg_file = tsg_dir(ROOT) / f"{scenario}.tsg"
             if tsg_file.is_file():
                 return cls.for_tsg(tsg_file, database=db)
         if not db:

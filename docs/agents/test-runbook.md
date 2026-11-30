@@ -6,12 +6,12 @@
 
 | 脚本 | 用途 |
 |---|---|
-| `tools/score_report_product.py` | `attack_graph` / `provenance` / 智能体报告 vs 标准答案评分（召回按步骤、查准按三元组，同一条边多次发生只计一次）；优先从 `graphs/<场景名>.tsg` 读取顶点标签（零 Neo4j） |
+| `tools/score_report_product.py` | `attack_graph` / `provenance` / 智能体报告 vs 标准答案评分（召回按步骤、查准按三元组，同一条边多次发生只计一次）；优先从 `output/parser-v2/<场景名>.tsg` 读取顶点标签（零 Neo4j） |
 | `tools/score_graph_product.py` | 引擎 `baseline.json` vs 标准答案评分（与上一条同一口径）；产物未内藏 syscall 时仍按 `-v2` Neo4j 库反查补全，反查不到即阻断 |
 | `tools/rules_match.py` | 评分公共模块：可能集合规则与端点条件判定，动作名 ↔ syscall 词表（优先读取 `.tsg`） |
-| `python -m tsg.query` | 离线 `.tsg` 图查询与 SQLite 导出 CLI（`info`/`find-vertex`/`event`/`edges`/`neighbors`/`export-sqlite`） |
-| `tools/export_neo4j_to_tsg.py` | 将标准 `-v2` Neo4j 场景图一次性流式导出或重打包为 `graphs/<场景名>.tsg`（`TSG2`） |
-| `tools/run_all_engine_v2.py` | 批量在 `graphs/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分 |
+| `python -m tools.query_tsg` | 离线 `.tsg` 图查询与 SQLite 导出 CLI（`info`/`find-vertex`/`event`/`edges`/`neighbors`/`export-sqlite`） |
+| `tools/export_neo4j_to_tsg.py` | 将标准 `-v2` Neo4j 场景图一次性流式导出或重打包为 `output/parser-v2/<场景名>.tsg`（`TSG2`） |
+| `tools/run_all_engine_v2.py` | 批量在 `output/parser-v2/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分 |
 | `tools/preflight_triplet.py` | 检查十场景本地输入、引擎依赖和只读数据库连接，模型调用 0 次 |
 | `tools/run_triplet_validation.py` | 在独立目录重建四套系统的三元组结果，并验证研究点二的单事件回配与因果图 |
 | `tools/verify_baseline.py` | 校验三元组重建结果的场景、计数和输入输出指纹 |
@@ -38,7 +38,7 @@ python tools/verify_baseline.py --run-dir output/attack-graph-runs/<运行编号
 
 **图数据流式构建（默认直出 `.tsg` 单文件索引）：**
 ```bash
-# 默认 --sink tsg，直接生成 graphs/<场景全名>.tsg（零 Neo4j）
+# 默认 --sink tsg，直接生成 output/parser-v2/<场景全名>.tsg（零 Neo4j）
 python parser/main.py \
   --scap attack/data/<序号>/capture.scap \
   --scenario <场景全名>
@@ -51,7 +51,7 @@ python parser/main.py \
   --neo4j-database attack-<场景名小写连字符>-v2
 ```
 
-**`attack_graph` 主线评测（当前主要开发入口，零 Neo4j 运行）**：默认直接读取 `graphs/<场景全名>.tsg` 与 `output/rule-kg/v1/folds/<场景全名>.json`；运行时判定参数由 `attack_graph/config/navigator.toml` 控制（默认 `cap_calls = 0` 无上限自收敛）。支持通过 `--replay-trace` 复用已有的 `.trace.jsonl` 批次判定记录对后置剪枝与报告生成阶段做零 LLM 调用回归验证，并在写报告时同目录同步生成 `<输出文件去后缀>.events.json.gz`：
+**`attack_graph` 主线评测（当前主要开发入口，零 Neo4j 运行）**：默认直接读取 `output/parser-v2/<场景全名>.tsg` 与 `output/rule-kg/v1/folds/<场景全名>.json`；运行时判定参数由 `attack_graph/config/navigator.toml` 控制（默认 `cap_calls = 0` 无上限自收敛）。支持通过 `--replay-trace` 复用已有的 `.trace.jsonl` 批次判定记录对后置剪枝与报告生成阶段做零 LLM 调用回归验证，并在写报告时同目录同步生成 `<输出文件去后缀>.events.json.gz`：
 ```bash
 # 单场景实时运行（调用大模型，零 Neo4j）
 python attack_graph/main.py --scenario <场景全名> \
@@ -63,7 +63,7 @@ python attack_graph/main.py --scenario <场景全名> \
   --output output/attack-graph-runs/<运行编号>/<场景全名>.json
 
 # 单元测试（修改 tsg / attack_graph / attack_path 后必跑）
-python -m unittest discover -s tsg/tests -p "test_*.py"
+python -m unittest discover -s parser/tests -p "test_tsg.py"
 python -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"
 python -m unittest discover -s attack_path/tests -p "test_*.py"
 
@@ -100,7 +100,7 @@ python tools/score_graph_product.py output/engine-runs/<场景全名>/baseline.j
   --gt groundtruth/<场景全名>.groundtruth.json
 ```
 
-`attack_graph` / `provenance` / 智能体报告（优先使用 `graphs/<场景全名>.tsg` 判定端点类别，零 Neo4j）：
+`attack_graph` / `provenance` / 智能体报告（优先使用 `output/parser-v2/<场景全名>.tsg` 判定端点类别，零 Neo4j）：
 ```bash
 python tools/score_report_product.py --report output/attack-graph-runs/<运行编号>/<场景全名>.json \
   --gt groundtruth/<场景全名>.groundtruth.json

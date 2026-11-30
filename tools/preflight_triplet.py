@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 from neo4j import GraphDatabase
 from run_all_engine_v2 import CP_ITEMS
+from parser.tsg_format import tsg_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +22,7 @@ def main():
     failures = []
     print(f"场景数：{len(scenarios)}", flush=True)
     for scenario in scenarios:
-        paths = (ROOT / "graphs" / f"{scenario}.tsg",
+        paths = (tsg_dir(ROOT) / f"{scenario}.tsg",
                  ROOT / "groundtruth" / f"{scenario}.groundtruth.json",
                  ROOT / "output/rule-kg/v1/folds" / f"{scenario}.json",
                  ROOT / "output/provenance-baseline/distill/fold-libraries" / f"{scenario}.json")

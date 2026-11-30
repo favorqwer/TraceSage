@@ -2,7 +2,7 @@
 
 直接零数据库校验：
 1. 格式与完整性检查；
-2. 引用 event_id 在 graphs/<scenario>.tsg 中 100% 存在且关系/动作/端点一致；
+2. 引用 event_id 在 output/parser-v2/<scenario>.tsg 中 100% 存在且关系/动作/端点一致；
 3. 相邻步骤实体因果衔接（同实体或共享实例，且处理同 event_id 成对双边）；
 4. 时间严格递增无环（含同纳秒 event_id 与 f2p < p2f 优先级）；
 5. 可达路径末步命中场景 poi；
@@ -59,7 +59,7 @@ class TSGEventIndex:
     """基于单文件 .tsg（TSGReader）的只读事件索引实现。"""
 
     def __init__(self, tsg_path: str | Path) -> None:
-        from tsg.format import TSGReader
+        from parser.tsg_format import TSGReader
 
         self._reader = TSGReader(str(tsg_path))
         self._prop_cache: dict[int, dict[str, Any]] = {}

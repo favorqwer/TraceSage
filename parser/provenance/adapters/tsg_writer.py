@@ -12,7 +12,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from tsg.format import TSGWriter  # noqa: E402
+from parser.tsg_format import TSGWriter  # noqa: E402
 
 
 def _vertex_key(key: NodeKey) -> str:
@@ -72,7 +72,7 @@ def _node_props(key: NodeKey, props: dict[str, Any]) -> dict[str, Any]:
 
 
 class TSGGraphWriter:
-    """将 parser 流式产出的 Node/Edge 直接写入单文件 graphs/<scenario>.tsg。"""
+    """将 parser 流式产出的 Node/Edge 直接写入单文件 output/parser-v2/<scenario>.tsg。"""
 
     def __init__(
         self,

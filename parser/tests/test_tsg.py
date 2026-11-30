@@ -11,8 +11,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tsg.format import TSGReader, TSGWriter  # noqa: E402
-from tsg.query import expand_neighbors, export_sqlite, list_vertex_edges, search_vertices  # noqa: E402
+from parser.tsg_format import TSGReader, TSGWriter  # noqa: E402
+from tools.query_tsg import expand_neighbors, export_sqlite, list_vertex_edges, search_vertices  # noqa: E402
 
 
 class TestTSGFormatAndQuery(unittest.TestCase):

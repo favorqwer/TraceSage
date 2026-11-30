@@ -1,4 +1,4 @@
-"""一次性无损迁移工具：将现有 10 个标准 -v2 Neo4j 场景图单遍流式导出为单文件 graphs/<scenario>.tsg。
+"""一次性无损迁移工具：将现有 10 个标准 -v2 Neo4j 场景图单遍流式导出为单文件 output/parser-v2/<scenario>.tsg。
 
 导出全部 3 类顶点属性与全部 5 类边属性（含 payload_b64 / to_path / mode / NULL 标志），
 按 5 类标准关系各做一次单遍流式扫描（无分页重复扫表），迁移速度提升一个数量级。
@@ -13,12 +13,12 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
-sys.path.insert(0, str(REPO_ROOT / "attack_graph"))
+sys.path.insert(0, str(REPO_ROOT / "provenance"))
 
-import settings as cfg  # noqa: E402
+from attack_graph import settings as cfg  # noqa: E402
+from attack_graph.domain.edge import ALL_RELS, labels_of  # noqa: E402
 from closure.neo4j import ReadOnlyGraph  # noqa: E402
-from domain.edge import ALL_RELS, labels_of  # noqa: E402
-from tsg.format import TSGWriter  # noqa: E402
+from parser.tsg_format import TSGWriter, tsg_dir  # noqa: E402
 
 
 def _v2_vertex_query(kind: str) -> str:
@@ -176,9 +176,9 @@ def export_one(scenario_name: str, out_dir: Path, *, overwrite: bool = False) ->
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="将现有 -v2 Neo4j 场景图单遍流式导出为 graphs/<scenario>.tsg")
+    ap = argparse.ArgumentParser(description="将现有 -v2 Neo4j 场景图单遍流式导出为 output/parser-v2/<scenario>.tsg")
     ap.add_argument("--scenario", action="append", default=[], help="指定单个或多个场景名（不传则导出全部 10 场景）")
-    ap.add_argument("--out-dir", default=str(REPO_ROOT / "graphs"), help="输出目录（默认 graphs/）")
+    ap.add_argument("--out-dir", default=str(tsg_dir(REPO_ROOT)), help="输出目录（默认 output/parser-v2/）")
     ap.add_argument("--overwrite", action="store_true", help="覆盖已存在的 .tsg 文件")
     args = ap.parse_args(argv)
 

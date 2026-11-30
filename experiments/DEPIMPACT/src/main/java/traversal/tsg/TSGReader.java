@@ -18,7 +18,7 @@ import org.json.JSONObject;
 
 /**
  * Pure-Java zero-copy read-only reader for TraceSage Graph (.tsg v2 / TSG2) files.
- * Binary layout matches tsg/format.py exactly (little-endian).
+ * Binary layout matches parser/tsg_format.py exactly (little-endian).
  */
 public final class TSGReader implements Closeable {
    public static final int KIND_PROCESS = 0;

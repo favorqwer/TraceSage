@@ -8,7 +8,11 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+PARSER_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(PARSER_DIR.parent))
+sys.path.insert(0, str(PARSER_DIR))
+
+from parser.tsg_format import tsg_dir  # noqa: E402
 
 from provenance.adapters.neo4j import Neo4jWriter  # noqa: E402
 from provenance.adapters.tsg_writer import TSGGraphWriter  # noqa: E402
@@ -43,8 +47,8 @@ def _build() -> argparse.ArgumentParser:
     ap.add_argument("--no-payload", action="store_true", help="边属性不写 payload_b64 载荷")
     ap.add_argument("--dry-run", action="store_true", help="只解析，不写索引或数据库")
     ap.add_argument("--sink", default="tsg", choices=["tsg", "neo4j"],
-                    help="图存储写出目标：tsg（默认，直出单文件 graphs/<scenario>.tsg）或 neo4j（旧库兼容）")
-    ap.add_argument("--tsg-out", default="", help="TSG 单文件输出路径（默认 graphs/<scenario>.tsg）")
+                    help="图存储写出目标：tsg（默认，直出单文件 output/parser-v2/<scenario>.tsg）或 neo4j（旧库兼容）")
+    ap.add_argument("--tsg-out", default="", help="TSG 单文件输出路径（默认 output/parser-v2/<scenario>.tsg）")
     ap.add_argument("--out-dir", default="", help="报告目录（默认 output/parser-v2/<scenario>）")
     ap.add_argument("--fd-cap", type=int, default=4096)
     ap.add_argument("--neo4j-uri", default="")
@@ -162,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
         if not settings.run.dry_run:
             if args.sink == "tsg":
                 repo_root = Path(__file__).resolve().parent.parent
-                tsg_path = Path(args.tsg_out) if args.tsg_out else (repo_root / "graphs" / f"{args.scenario}.tsg")
+                tsg_path = Path(args.tsg_out) if args.tsg_out else (tsg_dir(repo_root) / f"{args.scenario}.tsg")
                 tsg_out = str(tsg_path)
                 writer = TSGGraphWriter(
                     tsg_path,

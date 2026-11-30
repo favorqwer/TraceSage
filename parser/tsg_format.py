@@ -21,8 +21,10 @@ import tempfile
 import time
 from typing import Any, Iterator, Optional
 
+
 MAGIC = b"TSG2"
 TSG_VERSION = 2
+DEFAULT_TSG_DIR = Path("output") / "parser-v2"
 
 # Header: magic(4s), version(I), flags(I), pad(I),
 #         vertex_count(Q), edge_count(Q), incidence_count(Q), max_event_id(Q),
@@ -106,6 +108,12 @@ _MAX_U32 = 0xFFFFFFFF
 # 写阶段原始边暂存格式：src_vid(I), dst_vid(I), event_id(I), start_ns(q), result(q), dur_ns(I), extra_off(I),
 # syscall_id(H), action_id(H), rel_code(B), flags(B) = 42 bytes
 _RAW_EDGE_STAGING = struct.Struct("<IIIqqIIHHBB")
+
+
+def tsg_dir(repo_root: Path) -> Path:
+    """Resolve the configured directory for scenario TSG indexes."""
+    override = os.environ.get("TRACESAGE_GRAPH_DIR")
+    return Path(override) if override else repo_root / DEFAULT_TSG_DIR
 
 
 def effect_code_from_result(result: Optional[int]) -> int:

@@ -17,7 +17,7 @@ from typing import Any, Optional
 import settings as cfg
 if str(cfg.REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(cfg.REPO_ROOT))
-from tsg.format import (
+from parser.tsg_format import (
     EFFECT_NAMES as TSG_EFFECT_NAMES,
     FLAG_EFFECT_MASK as TSG_FLAG_EFFECT_MASK,
     FLAG_EFFECT_SHIFT as TSG_FLAG_EFFECT_SHIFT,

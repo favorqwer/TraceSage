@@ -4,7 +4,7 @@
 
 ## 1. 运行流程
 
-系统从外部提供的目标事件开始调查，直接从单文件全属性溯源图索引 `graphs/<场景名>.tsg`（`TSGSource`）定位 POI 并抽取候选边，运行时从本地隔离折快照 `output/rule-kg/v1/folds/<场景名>.json` 查询训练折规则，生成规则证据卡并交给大模型判定（全程零 Neo4j 运行）。
+系统从外部提供的目标事件开始调查，直接从单文件全属性溯源图索引 `output/parser-v2/<场景名>.tsg`（`TSGSource`）定位 POI 并抽取候选边，运行时从本地隔离折快照 `output/rule-kg/v1/folds/<场景名>.json` 查询训练折规则，生成规则证据卡并交给大模型判定（全程零 Neo4j 运行）。
 
 ```text
 场景图与目标事件
@@ -49,10 +49,10 @@
 
 # 运行 foundation 基础单元测试与 tsg 引擎测试
 & ./.venv/Scripts/python.exe -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"
-& ./.venv/Scripts/python.exe -m unittest discover -s tsg/tests -p "test_*.py"
+& ./.venv/Scripts/python.exe -m unittest discover -s parser/tests -p "test_tsg.py"
 ```
 
-默认结果目录为 `output/attack-graph-runs/<运行编号>/`；`attack_graph/` 的唯一正式基线归档至 `output/attack-graph-baseline/`。整体流程全程零 Neo4j：阶段 1（`intake.py` / `fold.py`）通过 `TSGSource` 从 `graphs/<场景名>.tsg` 离线定位 POI 并在内存保留原始单事件列表（`closure_events`）与当前 `tsg_path`；阶段 6 之后执行 `temporal_pruning.run_bidirectional` 直接复用阶段 1 内存单事件与 `TSGSource`（不再查询 Neo4j，也不再维护 `temporal_events.pkl`），阻断 `/dev/null`·广播总线·`systemd-*`·后台包更新守护进程与未确认包管理文件桥接，联合执行双向因果连通分量剪枝与时间窗进程保护；阶段 7（`s7_reporting.py` / `reporting.py`）在写聚合报告的同时，同目录同步导出伴生单事件明细 `<输出文件去后缀>.events.json.gz`（按 `(event_id, rel, identities)` 精确回配 `report_status`/`verdict`/`class`/`origin`/`reason`/`bundle_triple` 与去重 `entities` 表）。报告的 `edges` 是交给下游并用于评分的基础图，`unexcluded` 列出待复核保留边，`process_guard_evidence` 记录保护依据，`excluded` 记录被删边的事件编号与理由，`stats.temporal_pruning` 记录保护和剪枝数量。召回按标注步骤，查准按源、系统调用、目标三元组。
+默认结果目录为 `output/attack-graph-runs/<运行编号>/`；`attack_graph/` 的唯一正式基线归档至 `output/attack-graph-baseline/`。整体流程全程零 Neo4j：阶段 1（`intake.py` / `fold.py`）通过 `TSGSource` 从 `output/parser-v2/<场景名>.tsg` 离线定位 POI 并在内存保留原始单事件列表（`closure_events`）与当前 `tsg_path`；阶段 6 之后执行 `temporal_pruning.run_bidirectional` 直接复用阶段 1 内存单事件与 `TSGSource`（不再查询 Neo4j，也不再维护 `temporal_events.pkl`），阻断 `/dev/null`·广播总线·`systemd-*`·后台包更新守护进程与未确认包管理文件桥接，联合执行双向因果连通分量剪枝与时间窗进程保护；阶段 7（`s7_reporting.py` / `reporting.py`）在写聚合报告的同时，同目录同步导出伴生单事件明细 `<输出文件去后缀>.events.json.gz`（按 `(event_id, rel, identities)` 精确回配 `report_status`/`verdict`/`class`/`origin`/`reason`/`bundle_triple` 与去重 `entities` 表）。报告的 `edges` 是交给下游并用于评分的基础图，`unexcluded` 列出待复核保留边，`process_guard_evidence` 记录保护依据，`excluded` 记录被删边的事件编号与理由，`stats.temporal_pruning` 记录保护和剪枝数量。召回按标注步骤，查准按源、系统调用、目标三元组。
 
 在线导航与碎片剪枝参数由 `attack_graph/config/navigator.toml` 统一配置（当前默认并发 `concurrency = 12`、单次请求超时 `timeout_seconds = 60`；发生限流或传输超时重试时 `llm/client.py` 输出 `[LLM_RETRY]` 日志；另含批大小、结构闸门、`[prune]` 包管理器词表与 FHS 静态资源子目录以及判定调用上限 `cap_calls`；`cap_calls = 0` 为默认的无上限模式，流程由 5 级拓扑划分与空拆/扇出闸门自收敛终止）。
 
@@ -68,7 +68,7 @@
 
 ## 6. 代码与工具
 
-- `main.py`：单场景入口（支持 `--replay-trace`）；`core/runner.py`：七阶段装配；`settings.py`：`GRAPH_STORE_DIR`（默认 `graphs/`）与 `RULE_KG_DIR`（默认 `output/rule-kg/v1`）路径解析。
+- `main.py`：单场景入口（支持 `--replay-trace`）；`core/runner.py`：七阶段装配；`settings.py`：`GRAPH_STORE_DIR`（默认 `output/parser-v2/`）与 `RULE_KG_DIR`（默认 `output/rule-kg/v1`）路径解析。
 - `core/render.py`：规则检索结果和上下文渲染；`llm/guard.py`：规则引用校验；`llm/replay.py`：`.trace.jsonl` 免调用重放加载器。
 - `core/axioms.py`、`core/stages/s5_causal_heal.py`：因果公理补全、图内写入路径记录（`collect_written_paths`）与 `.so`/`.pyc`/启动配置运行时加载纯化。
 - `core/filters.py`、`core/stages/s6_pruning.py`：包管理碎片/基础设施辅助守护进程过滤与不复活已排除边规则。
@@ -92,8 +92,8 @@
 
 相比原冻结基线分支，当前 `attack_graph/` 目录已完成以下 4 项核心工程改造与泛化优化：
 
-1. **彻底去 Neo4j 与单文件 `TSG2` 全属性图索引重构**（`tsg/`、`closure/snapshot.py`、`closure/intake.py`、`closure/fold.py`、`core/stages/temporal_pruning.py`、`rag/graph_retrieve.py`）：
-   - 废除运行期 Neo4j 场景库查询、`trace-rules-kg-v1` 规则库连接以及 `tmp/provenance/l1-index/` / `temporal_events.pkl` 二级缓存，全面切换为 `graphs/<场景名>.tsg`（`TSGReader`/`TSGSource` `mmap` 零拷贝读取）与本地规则快照 `output/rule-kg/v1/folds/<fold>.json`。
+1. **彻底去 Neo4j 与单文件 `TSG2` 全属性图索引重构**（`parser/tsg_format.py`、`closure/snapshot.py`、`closure/intake.py`、`closure/fold.py`、`core/stages/temporal_pruning.py`、`rag/graph_retrieve.py`）：
+   - 废除运行期 Neo4j 场景库查询、`trace-rules-kg-v1` 规则库连接以及 `tmp/provenance/l1-index/` / `temporal_events.pkl` 二级缓存，全面切换为 `output/parser-v2/<场景名>.tsg`（`TSGReader`/`TSGSource` `mmap` 零拷贝读取）与本地规则快照 `output/rule-kg/v1/folds/<fold>.json`。
    - 闭包遍历与时序剪枝统一采用 `(event_id, rel, syscall)` 三键去重匹配，避免同 `event_id` 的 `clone` 与 `execve` 等多系统调用边互相覆盖。
    - 阶段 1 保留原始单事件列表（`closure_events`）与 `tsg_path` 于内存；阶段 6.5 直接复用内存事件执行双向时序剪枝（零数据库查询）；阶段 7 同步导出伴生事件级明细 `*.events.json.gz`（当前 10 场景正式基线合计 **1,664,502** 条保留单事件，完整携带 `decision_source`、`llm_bundle_id`、`llm_bundle_level`、`llm_bundle_size`、`llm_verdict`、`rag_rules` 与排除集合的 `prune_stage`）。
 2. **`.trace.jsonl` 逐批判定轨迹免调用重放**（`llm/replay.py`、`llm/judge.py`、`main.py --replay-trace`）：
@@ -104,4 +104,4 @@
 4. **双向因果分量剪枝与通用运维噪音隔离**（`core/stages/temporal_pruning.py` `run_bidirectional`、`core/filters.py`、`config/navigator.toml`、`core/runner.py`）：
    - 反向可达遍历 `reachable()` 阻断 `/dev/null`·`/dev/zero`·`/dev/urandom` 等无状态设备、D-Bus/journal 广播套接字、`systemd-*` 基础设施守护进程、后台包更新守护进程及未确认包管理写桥接，防止无关进程借共读共享资源反向串联。
    - 以反向可达点、图内已写持久化单元/账号修改、非包管理外联伴随变更以及非包管理交互 Shell 派生作为初始种子，沿 `exec`/`clone`/`fork`、反向 `exit` 子进程关联及写后读数据流正向扩展，同时将 `[prune]` 收敛至标准 FHS 静态子目录（不整片屏蔽 `/usr/share/`）。
-   - 验证结果（`attack_graph/tests/foundation` 128 项、`tsg/tests` 2 项、`tools/tests` 8 项、`attack_path/tests` 40 项全过；2026-11-27 替换场景 9 为 `9_Site_Defacement` 并基于更新后的 `output/rule-kg/v1` 完成全 10 场景正式重跑评测）：合并步骤召回率 **98.18%（810/825）**，合并查准率 **45.43%（18,248/40,170）**，导出保留单事件 **1,664,502** 条，实时大模型调用 `663` 次（`677` 次请求含重试）。
+   - 验证结果（`attack_graph/tests/foundation` 128 项、`parser/tests/test_tsg.py` 2 项、`tools/tests` 8 项、`attack_path/tests` 40 项全过；2026-11-27 替换场景 9 为 `9_Site_Defacement` 并基于更新后的 `output/rule-kg/v1` 完成全 10 场景正式重跑评测）：合并步骤召回率 **98.18%（810/825）**，合并查准率 **45.43%（18,248/40,170）**，导出保留单事件 **1,664,502** 条，实时大模型调用 `663` 次（`677` 次请求含重试）。

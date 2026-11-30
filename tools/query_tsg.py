@@ -1,12 +1,12 @@
 """离线交互式单文件 .tsg 图查询工具（替代人工审计与标注期的临时 Neo4j 查询）。
 
 示例：
-  python -m tsg.query info graphs/1_Web_Exploit_Ransomware.tsg
-  python -m tsg.query find-vertex graphs/1_Web_Exploit_Ransomware.tsg --kind Process --match php-fpm
-  python -m tsg.query event graphs/1_Web_Exploit_Ransomware.tsg 7080705
-  python -m tsg.query edges graphs/1_Web_Exploit_Ransomware.tsg --kind File --key /srv/data/README_RESTORE.txt
-  python -m tsg.query neighbors graphs/1_Web_Exploit_Ransomware.tsg 7080705 --hops 2 --direction backward
-  python -m tsg.query export-sqlite graphs/1_Web_Exploit_Ransomware.tsg tmp/s1.sqlite
+  python -m tools.query_tsg info output/parser-v2/1_Web_Exploit_Ransomware.tsg
+  python -m tools.query_tsg find-vertex output/parser-v2/1_Web_Exploit_Ransomware.tsg --kind Process --match php-fpm
+  python -m tools.query_tsg event output/parser-v2/1_Web_Exploit_Ransomware.tsg 7080705
+  python -m tools.query_tsg edges output/parser-v2/1_Web_Exploit_Ransomware.tsg --kind File --key /srv/data/README_RESTORE.txt
+  python -m tools.query_tsg neighbors output/parser-v2/1_Web_Exploit_Ransomware.tsg 7080705 --hops 2 --direction backward
+  python -m tools.query_tsg export-sqlite output/parser-v2/1_Web_Exploit_Ransomware.tsg tmp/s1.sqlite
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import re
 import sqlite3
 from typing import Any, Optional
 
-from .format import FLAG_IS_OUT, TSGEdge, TSGReader
+from parser.tsg_format import FLAG_IS_OUT, TSGEdge, TSGReader
 
 
 def _edge_to_dict(ev: TSGEdge) -> dict[str, Any]:
@@ -261,7 +261,7 @@ def export_sqlite(reader: TSGReader, sqlite_path: str | Path) -> dict[str, int]:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m tsg.query", description="离线 .tsg 溯源图查询工具")
+    ap = argparse.ArgumentParser(prog="python -m tools.query_tsg", description="离线 .tsg 溯源图查询工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_info = sub.add_parser("info", help="查看 .tsg 元数据摘要")

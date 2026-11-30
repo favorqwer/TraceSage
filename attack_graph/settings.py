@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from dataclasses import dataclass
@@ -23,6 +24,10 @@ from typing import Any, Optional
 PKG_DIR = Path(__file__).resolve().parent          # provenance
 NAVIGATOR_DIR = PKG_DIR                           # provenance
 REPO_ROOT = NAVIGATOR_DIR.parent                   # 仓库根
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from parser.tsg_format import tsg_dir  # noqa: E402
+
 CONFIG_DIR = NAVIGATOR_DIR / "config"
 CONFIG_FILE = CONFIG_DIR / "navigator.toml"
 SCENARIOS_FILE = CONFIG_DIR / "scenarios.json"
@@ -32,7 +37,7 @@ WORK_DIR = REPO_ROOT / "tmp" / "provenance"
 STATE_DIR = WORK_DIR / "state"
 LOG_DIR = WORK_DIR / "logs"
 L1_INDEX_DIR = WORK_DIR / "l1-index"
-GRAPH_STORE_DIR = Path(os.environ.get("TRACESAGE_GRAPH_DIR") or (REPO_ROOT / "graphs"))
+GRAPH_STORE_DIR = tsg_dir(REPO_ROOT)
 RULE_KG_DIR = Path(os.environ.get("TRACESAGE_RULE_KG_DIR") or (REPO_ROOT / "output" / "rule-kg" / "v1"))
 
 
@@ -41,7 +46,7 @@ def graph_store_dir() -> Path:
 
 
 def graph_path(scenario: str) -> Path:
-    """返回指定场景的正式单文件 .tsg 索引路径（graphs/<scenario>.tsg）。"""
+    """返回指定场景的正式单文件 .tsg 索引路径（output/parser-v2/<scenario>.tsg）。"""
     safe = str(scenario).replace("/", "_").replace("\\", "_")
     return GRAPH_STORE_DIR / f"{safe}.tsg"
 

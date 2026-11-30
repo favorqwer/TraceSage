@@ -83,13 +83,20 @@ public final class TSGTraversal implements DBTraversal, Closeable {
             return direct.toAbsolutePath().normalize();
          }
          String fileName = scenarioOrPath.endsWith(".tsg") ? scenarioOrPath : (scenarioOrPath + ".tsg");
-         Path found = searchUpwards(Paths.get("graphs", fileName));
+         String configuredDir = System.getenv("TRACESAGE_GRAPH_DIR");
+         Path found;
+         if (configuredDir == null || configuredDir.isEmpty()) {
+            found = searchUpwards(Paths.get("output", "parser-v2", fileName));
+         } else {
+            Path configuredFile = Paths.get(configuredDir, fileName);
+            found = Files.isRegularFile(configuredFile) ? configuredFile.toAbsolutePath().normalize() : null;
+         }
          if (found != null) {
             return found;
          }
       }
       throw new IllegalStateException(
-         "Cannot resolve TSG file for '" + scenarioOrPath + "'. Pass --tsg <path> or place graphs/<scenario>.tsg in repo root."
+         "Cannot resolve TSG file for '" + scenarioOrPath + "'. Pass --tsg <path> or check TRACESAGE_GRAPH_DIR or output/parser-v2/<scenario>.tsg."
       );
    }
 

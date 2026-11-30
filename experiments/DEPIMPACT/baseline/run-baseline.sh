@@ -6,7 +6,7 @@
 #   scenarioName is required (e.g. 1_Web_Exploit_Ransomware; names in
 #   attack_graph/config/scenarios.json) and is written into meta.scenario.
 #   outDir defaults to output/engine-baseline/<scenarioName> (relative to the repo root).
-#   If --tsg is omitted, TSGTraversal automatically resolves graphs/<scenarioName>.tsg.
+#   If --tsg is omitted, TSGTraversal automatically resolves output/parser-v2/<scenarioName>.tsg.
 #   POI options are required (no default) and are forwarded to baseline.BaselineRunner:
 #   --poi-endpoints ep --poi-optype v, --poi-file path --poi-optype v, or
 #   --poi-srcip v --poi-srcport v --poi-dstip v --poi-dstport v --poi-optype v.

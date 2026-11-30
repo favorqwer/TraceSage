@@ -47,8 +47,8 @@ class PlainTripletsTest(unittest.TestCase):
     def test_score_cache_rechecks_report_and_groundtruth(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            (folder / "graphs").mkdir()
-            (folder / "graphs/unit.tsg").write_bytes(b"test")
+            (folder / "output/parser-v2").mkdir(parents=True)
+            (folder / "output/parser-v2/unit.tsg").write_bytes(b"test")
             gt = folder / "unit.groundtruth.json"
             gt.write_text("{}", encoding="utf-8")
             report = folder / "report.json"

@@ -13,57 +13,52 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from parser.tsg_format import tsg_dir  # noqa: E402
+
 ENGINE = ROOT / "experiments" / "DEPIMPACT"
 M2_REPO = Path(os.environ.get("M2_REPO") or (Path.home() / ".m2" / "repository"))
 
 SCENARIOS = {
     "1_Web_Exploit_Ransomware": {
-        "tsg": "graphs/1_Web_Exploit_Ransomware.tsg",
         "poi_args": ["--poi-file", "/srv/data/README_RESTORE.txt", "--poi-optype", "write"],
         "gt": "groundtruth/1_Web_Exploit_Ransomware.groundtruth.json",
     },
     "2_SSH_Spray_Lateral_Exfiltration": {
-        "tsg": "graphs/2_SSH_Spray_Lateral_Exfiltration.tsg",
         "poi_args": ["--poi-endpoints", "100.116.135.31:45794->100.86.108.4:22", "--poi-optype", "write"],
         "gt": "groundtruth/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json",
     },
     "3_Phishing_Beacon_Cryptomining": {
-        "tsg": "graphs/3_Phishing_Beacon_Cryptomining.tsg",
         "poi_args": ["--poi-endpoints", "100.86.108.4:59062->100.84.151.2:8080", "--poi-optype", "sendto"],
         "gt": "groundtruth/3_Phishing_Beacon_Cryptomining.groundtruth.json",
     },
     "4_Repo_Poisoning_Backdoor": {
-        "tsg": "graphs/4_Repo_Poisoning_Backdoor.tsg",
         "poi_args": ["--poi-endpoints", "100.74.213.15:53648->100.86.108.4:22", "--poi-optype", "write"],
         "gt": "groundtruth/4_Repo_Poisoning_Backdoor.groundtruth.json",
     },
     "5_Exposed_Service_Pivot": {
-        "tsg": "graphs/5_Exposed_Service_Pivot.tsg",
         "poi_args": ["--poi-endpoints", "100.86.108.4:52972->100.116.135.31:6379", "--poi-optype", "write"],
         "gt": "groundtruth/5_Exposed_Service_Pivot.groundtruth.json",
     },
     "6_Web_SQLi_Data_Exfiltration": {
-        "tsg": "graphs/6_Web_SQLi_Data_Exfiltration.tsg",
         "poi_args": ["--poi-endpoints", "100.74.213.15:40316->100.86.108.4:80", "--poi-optype", "write"],
         "gt": "groundtruth/6_Web_SQLi_Data_Exfiltration.groundtruth.json",
     },
     "7_DB_Bruteforce_Datawipe": {
-        "tsg": "graphs/7_DB_Bruteforce_Datawipe.tsg",
         "poi_args": ["--poi-file", "/srv/bizapp/logs/bizapp-sync.log", "--poi-optype", "unlink"],
         "gt": "groundtruth/7_DB_Bruteforce_Datawipe.groundtruth.json",
     },
     "8_FTP_WeakCreds_WebShell_Exfiltration": {
-        "tsg": "graphs/8_FTP_WeakCreds_WebShell_Exfiltration.tsg",
         "poi_args": ["--poi-endpoints", "100.86.108.4:48182->100.74.213.15:8888", "--poi-optype", "sendto"],
         "gt": "groundtruth/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json",
     },
     "9_Site_Defacement": {
-        "tsg": "graphs/9_Site_Defacement.tsg",
         "poi_args": ["--poi-endpoints", "192.168.122.128:50418->192.168.122.129:8081", "--poi-optype", "sendfile"],
         "gt": "groundtruth/9_Site_Defacement.groundtruth.json",
     },
     "10_Tomcat_Weakcreds_DNS_Exfiltration": {
-        "tsg": "graphs/10_Tomcat_Weakcreds_DNS_Exfiltration.tsg",
         "poi_args": ["--poi-endpoints", "100.74.213.15:48370->100.86.108.4:8080", "--poi-optype", "write"],
         "gt": "groundtruth/10_Tomcat_Weakcreds_DNS_Exfiltration.groundtruth.json",
     },
@@ -99,10 +94,10 @@ def ensure_compiled(build_classes):
                     "-cp", CP, f"@{source_list}"], cwd=ENGINE, check=True, timeout=120)
 
 
-def run_engine(scenario_name, tsg_rel_path, out_dir, poi_args, build_classes, timeout):
+def run_engine(scenario_name, out_dir, poi_args, build_classes, timeout):
     out_dir_path = Path(out_dir)
     out_dir_path.mkdir(parents=True, exist_ok=True)
-    tsg_path = (ROOT / tsg_rel_path).resolve()
+    tsg_path = (tsg_dir(ROOT) / f"{scenario_name}.tsg").resolve()
     if not tsg_path.is_file():
         raise FileNotFoundError(f"TSG 索引文件不存在：{tsg_path}")
 
@@ -115,7 +110,7 @@ def run_engine(scenario_name, tsg_rel_path, out_dir, poi_args, build_classes, ti
         "--tsg", str(tsg_path),
     ] + poi_args
 
-    print(f"[{scenario_name}] Executing engine on {tsg_rel_path} (zero Neo4j)...", flush=True)
+    print(f"[{scenario_name}] Executing engine on {tsg_path} (zero Neo4j)...", flush=True)
     started = time.monotonic()
     log = out_dir_path / "engine.log"
     with log.open("wb") as stream:
@@ -166,7 +161,7 @@ def main():
         wall_time = 0.0
         need_run = (not args.skip_run) and (args.force or not baseline.exists())
         if need_run:
-            wall_time = run_engine(name, info["tsg"], out_dir, info["poi_args"],
+            wall_time = run_engine(name, out_dir, info["poi_args"],
                                    build_classes, args.timeout)
         elif baseline.exists():
             print(f"[{name}] Reusing existing {baseline}")

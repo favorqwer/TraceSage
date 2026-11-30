@@ -1,7 +1,8 @@
 # parser
 
 `docs/LINUX_SYSDIG_LOG_PARSER_DESIGN_V2.md` 的实现：把 Sysdig `.scap` 直接流式解析成
-单文件全属性溯源图索引 `graphs/<scenario>.tsg`（`tsg-v2`，3 类顶点、5 类边；可选 `--sink neo4j` 兼容写入 Neo4j 图数据库），并把"每条日志行去了哪里"记成可对账的账本。
+单文件全属性溯源图索引 `output/parser-v2/<scenario>.tsg`（`tsg-v2`，3 类顶点、5 类边；可选 `--sink neo4j` 兼容写入 Neo4j 图数据库），并把"每条日志行去了哪里"记成可对账的账本。
+
 
 - 状态：可运行；242 个单测（含架构依赖方向测试与 `tests/test_process_links.py` 进程链路回归测试）。默认 **2 趟**：容器元数据预扫 + 主趟；已修复 `emitted_to_graph` 滞后补写 `clone`、晚到 `clone` 逆扫回接已退出 `unknown`/`clone_ppid` 前驱、`execve` 按 `ppid` 补建父子 `clone` 边以及子进程段继承父进程 `exe_path`。
 - 主趟 16 列：`%proc.exepath` 取完整可执行路径，`%evt.rawres` 取统一结果，
@@ -87,7 +88,7 @@ python parser/main.py \
   --scap attack/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware \
   --dry-run --max-events 20000 --out-dir tmp/parser-run
 
-# 默认直出单文件全属性索引（--sink tsg，默认写至 graphs/<scenario>.tsg，可用 --tsg-out 指定路径）
+# 默认直出单文件全属性索引（--sink tsg，默认写至 output/parser-v2/<scenario>.tsg，可用 --tsg-out 指定路径）
 python parser/main.py \
   --scap attack/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware
 
@@ -105,6 +106,7 @@ SSH 后端在本地有 `.scap` 时会自动上传到远端缓存；`--no-ssh-syn
 
 ```
 main.py                  CLI + 装配根（只在这里连具体实现）
+tsg_format.py            TSG2 二进制索引读写与默认目录解析
 data/verbs.toml          30 个动词（§4.2 的 30 个 + 新增 umount，load_image 已并入 exec；另有 4 个延后）
 data/calls.toml          §4.3/§4.4 的调用 -> 账本桶 + 原因
 provenance/
@@ -215,7 +217,7 @@ JSON 模式是 `null`。`<NA>` 在解码时还原成缺失语义。
 
 ## 账本与报告
 
-默认 `--sink tsg` 直接写至 `graphs/<scenario>.tsg`；当显式传入 `--out-dir`（如 `output/parser-v2/<scenario>/`）时才写出以下调试账本文件：
+默认 `--sink tsg` 直接写至 `output/parser-v2/<scenario>.tsg`；当显式传入 `--out-dir`（如 `output/parser-v2/<scenario>/`）时才写出以下调试账本文件：
 
 - `report.json`：账本、缺号分解、参数可得性、未归类、容器、边分布、
   **`edges.result`（每个 action 的 result 语义 + null/负/零/正 四分类）**、身份/fd 统计、边界清单。
@@ -261,6 +263,65 @@ JSON 模式是 `null`。`<NA>` 在解码时还原成缺失语义。
 - 容器带序号挂载最多解析 16 个，超过部分回退 `%container.mounts` 复合串。
 - 本版不做采集端独立审计：报告只保证内部账本自洽，不证明没有漏行；
   字段缺失统计见 `placeholder_by_field`。
+
+## TSG2 文件格式与离线查询
+
+`parser/tsg_format.py` 实现 TraceSage 单文件二进制溯源图索引格式（`MAGIC = b"TSG2"`，`TSG_VERSION = 2`）。默认索引目录为 `output/parser-v2/`，可用环境变量 `TRACESAGE_GRAPH_DIR` 为生成端和读取端指定同一目录。显式传入文件或输出目录的参数优先。
+
+### 单文件容器布局（`TSG2`）
+
+`TSG2` 使用纯标准库与 `mmap` + `memoryview` 零拷贝读取，头部固定 **192 字节**（`HEADER_STRUCT`），包含魔数、版本号、顶点总数、唯一边数、邻接关联总数、最大 `event_id` 与 8 个分区的偏移/长度表：
+
+| 分区 / 记录 | 固定大小 | 结构与用途 |
+|---|---|---|
+| `vkeys` 字节区 | 变长 UTF-8 | 按 `(kind_code, key)` 排序的纯顶点键字节区；`find_vertex_id` 直接对字节切片二分查找（零 `json.loads`） |
+| 顶点目录（`VDIR_RECORD`） | 36 字节/顶点 | 记录 `key_off/len`、`prop_off/len`、`kind_code`、`ft_code`、`host_code`、`pid`、`ppid` |
+| 顶点属性区 | 变长 JSON | 完整保存 `Process`、`File`、`Network` 全量静态属性（含 `exe_path`/`cmdline`/`uid`/`euid`/`container_*`/`file_type`/`proto` 等） |
+| 邻接偏移表（`ADJ_OFF_RECORD`） | 24 字节/顶点 | `Process` 合并为按 `(start_ns, event_id)` 升序的单一连续块；`File`/`Network` 拆分为 `in`（写入/发送：`p2f`/`p2n`）与 `out`（读取/接收：`f2p`/`n2p`）两块 |
+| 主边记录（`EDGE_RECORD`） | 40 字节/关联 | `peer_vid`、4 字节 `event_id`、`start_ns`、`result`、4 字节 `dur_ns`、`extra_off`、`syscall_id`、`action_id`、`rel_code`、`flags`（含 `NULL` 标志、`effect`、`FLAG_IS_OUT`、`FLAG_END_OVERFLOW`） |
+| 稀疏附加区（`edge_extras`） | 紧凑二进制 | 按位掩码按需存放原始载荷字节流（由 `payload_b64` 解码无损存储）、`to_path`、`mode` 与超 `uint32` 时长的 `end_ns` |
+| `event_id` 倒排索引（`EID_RECORD`） | 12 字节/条 | `(event_id, block_vid, adj_index)`，支持按 `event_id` 毫秒级反查完整边与属性 |
+
+### Python 读写接口
+
+- **导出符号**（`parser.tsg_format`）：`TSGReader`、`TSGWriter`、`TSGEdge`、`TSG_VERSION`、`MAGIC`、`HEADER_STRUCT`、`EDGE_RECORD`、`REL_CODES`、`REL_BY_CODE`。
+- **写端路径**：
+  - 流式解析直出：`parser/main.py` 默认使用 `--sink tsg`，通过 `parser/provenance/adapters/tsg_writer.py`（`TSGGraphWriter`）从 `.scap` 直接构建 `output/parser-v2/<scenario>.tsg`；
+  - 既有库迁移与重打包：`tools/export_neo4j_to_tsg.py` 从标准 `-v2` Neo4j 库导出或原地重打包为 `TSG2`。
+- **读端接入**：
+  - 研究点一：`attack_graph/closure/snapshot.py` 通过 `TSGSource` 读取 `.tsg` 展开闭包、定位 POI 并向阶段 6.5 提供只读查询；
+  - 研究点二：`attack_path/_bridge.py` 提供 `open_graph(scenario)` 打开 `TSGReader`；
+  - 官方评分：`tools/rules_match.py` 优先从 `output/parser-v2/<scenario>.tsg` 读取顶点标签完成 `possible` 规则端点判定。
+
+### 离线查询 CLI（`python -m tools.query_tsg`）
+
+用于人工审计、单事件溯源与结构核对（不依赖 Neo4j）：
+
+```powershell
+# 查看 .tsg 元数据摘要
+& ./.venv/Scripts/python.exe -m tools.query_tsg info output/parser-v2/1_Web_Exploit_Ransomware.tsg
+
+# 按类型、进程号或正则搜索顶点
+& ./.venv/Scripts/python.exe -m tools.query_tsg find-vertex output/parser-v2/1_Web_Exploit_Ransomware.tsg --kind Process --match php-fpm
+
+# 按 event_id 精确查询边及 payload_b64 / to_path / mode 等附加属性
+& ./.venv/Scripts/python.exe -m tools.query_tsg event output/parser-v2/1_Web_Exploit_Ransomware.tsg 7080705
+
+# 列出指定顶点在时间窗内的入边/出边
+& ./.venv/Scripts/python.exe -m tools.query_tsg edges output/parser-v2/1_Web_Exploit_Ransomware.tsg --kind File --key /srv/data/README_RESTORE.txt --extras
+
+# 从指定 event_id 展开 k 跳邻域（backward/forward）
+& ./.venv/Scripts/python.exe -m tools.query_tsg neighbors output/parser-v2/1_Web_Exploit_Ransomware.tsg 7080705 --hops 2 --direction backward
+
+# 导出为只读 SQLite 便于 SQL 排查
+& ./.venv/Scripts/python.exe -m tools.query_tsg export-sqlite output/parser-v2/1_Web_Exploit_Ransomware.tsg tmp/s1.sqlite
+```
+
+### 单元测试
+
+```powershell
+& ./.venv/Scripts/python.exe -m unittest discover -s parser/tests -p "test_tsg.py"
+```
 
 ## 测试
 

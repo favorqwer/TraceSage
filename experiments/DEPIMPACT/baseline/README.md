@@ -34,13 +34,13 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
 
 - 数据源：**单文件 `.tsg`（`TSG2`）全属性溯源图索引**（全程零 Neo4j，无需启动数据库
   或配置 `.env`）。通过 `--tsg <路径>` 显式指定，省略时默认按场景名自动解析仓库根
-  `graphs/<场景名>.tsg`。
+  `output/parser-v2/<场景名>.tsg`。
 - POI 参数（没有默认值，必须显式给）：`--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport/--poi-optype`
   描述 Network POI；`--poi-file <绝对路径>` 切换为 File POI
   （`(p:Process)-[st:FileEvent{optype:"..."}]->(f:File{name:"..."})`），
   `name` 经兼容层映射到 `File.path`。入口限额默认 5，用 `--entry-limit N` 覆盖。
   各场景的 POI 见 `attack_graph/config/scenarios.json`。
-- 场景范围：当前十场景各自对应一个单文件索引 `graphs/<场景名>.tsg`（可通过 `--tsg`
+- 场景范围：当前十场景各自对应一个单文件索引 `output/parser-v2/<场景名>.tsg`（可通过 `--tsg`
   显式覆盖），并用 `run-baseline.sh` 的场景名与产物目录参数区分场景；产物落
   `output/engine-baseline/<场景>/`（`baseline.json` + `groundtruth-eval.txt`）。
   当前只处理单次 capture 的单主机图；跨主机横向移动需要额外的网络端点对齐，不在本系统自动闭环内。

@@ -37,7 +37,7 @@
 
 边属性：`event_id`、`action`、`start_ns`、`end_ns`、`syscall`、`result`、`payload_b64`、`to_path`、`mode`。
 
-- `graphs/<场景名>.tsg` 单文件索引与 `-v2` Neo4j 写库共用同一物理契约：以 `(event_id, action)` 作为关系唯一约束；同一事件可以产生多条边（如 `exec` 出 `ProcessToProcess` + `FileToProcess`，`rename` 出 `FileToProcess` + `ProcessToFile`）；自环不落图。
+- `output/parser-v2/<场景名>.tsg` 单文件索引与 `-v2` Neo4j 写库共用同一物理契约：以 `(event_id, action)` 作为关系唯一约束；同一事件可以产生多条边（如 `exec` 出 `ProcessToProcess` + `FileToProcess`，`rename` 出 `FileToProcess` + `ProcessToFile`）；自环不落图。
 - `result` 是单字段三语义：数据类为字节数、失败为负错误码、`0` 为实测零；未观测时不写该属性。`fd` 号与 `mmap` 成功返回的地址不写入 `result`。
 - `syscall` 是系统调用家族名（如 `sendmsg -> sendto`），原始 `evt.type` 用 `event_id` 回原始捕获核对。
 - `payload_b64` 是载荷前 N 字节的 base64，不是可打印文本；`to_path` 只用于 `link` 的目标路径；`mode` 只用于 `chmod` 的权限模式。

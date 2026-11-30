@@ -20,7 +20,11 @@ from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
+
+from parser.tsg_format import tsg_dir  # noqa: E402
 
 from plainllm.poi import load_scenarios  # noqa: E402
 from plainllm.checkpoint import ENDPOINT_IDENTITY, PROTOCOL  # noqa: E402
@@ -85,7 +89,7 @@ def score_scenario(name: str, report: Path, metrics_path: Path, rescore: bool) -
     if not gt.exists():
         print(f"  跳过 {name}: 缺少 {gt}")
         return None
-    graph = ROOT / "graphs" / f"{name}.tsg"
+    graph = tsg_dir(ROOT) / f"{name}.tsg"
     companion = report.with_suffix(".events.json.gz")
     paths = [report, gt, SCORE_TOOL, *(ROOT / "tools" / filename for filename in
              ("score_graph_product.py", "rules_match.py", "triplet_report.py")),

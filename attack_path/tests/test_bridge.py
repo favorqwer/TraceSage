@@ -37,7 +37,7 @@ class TestAttackGraphBridge(unittest.TestCase):
             self.assertTrue(_bridge.baseline_report_path(name).is_file())
             self.assertTrue(_bridge.baseline_events_path(name).is_file())
             gpath = _bridge.graph_path(name)
-            self.assertEqual(gpath.parent, _bridge.GRAPH_STORE_DIR)
+            self.assertEqual(gpath.parent, _bridge.attack_graph_settings().graph_store_dir())
             self.assertTrue(gpath.is_file())
 
 

@@ -2,8 +2,8 @@
 
 Paper reference: Section IV-A (Dependency Graph Generation).
 Given a POI event specification from `attack_graph/config/scenarios.json`,
-performs backward causal traversal directly on `graphs/<scenario>.tsg`
-using `tsg.TSGReader` (zero Neo4j dependency):
+performs backward causal traversal directly on `output/parser-v2/<scenario>.tsg`
+using `parser.tsg_format.TSGReader` (zero Neo4j dependency):
   e1(u, v) -> e2(v, w) is causally valid iff e1.start_ns <= e2.end_ns.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tsg.format import (  # noqa: E402
+from parser.tsg_format import (  # noqa: E402
     FLAG_END_OVERFLOW,
     FLAG_HAS_END,
     FLAG_HAS_START,
@@ -27,10 +27,10 @@ from tsg.format import (  # noqa: E402
     KIND_BY_CODE,
     REL_BY_CODE,
     TSGReader,
+    tsg_dir,
 )
 
 SCENARIOS_PATH = REPO_ROOT / "attack_graph" / "config" / "scenarios.json"
-GRAPHS_DIR = REPO_ROOT / "graphs"
 
 
 @dataclass
@@ -125,7 +125,7 @@ def extract_backward_dependency_graph(
     Starting from POI event(s) e(u -> v), iteratively include incoming edges
     e1(w -> x) with e1.st <= max_et[x], propagating max_et[w] = max(max_et[w], e1.et).
     """
-    path = Path(tsg_path) if tsg_path is not None else (GRAPHS_DIR / f"{scenario}.tsg")
+    path = Path(tsg_path) if tsg_path is not None else (tsg_dir(REPO_ROOT) / f"{scenario}.tsg")
     if not path.is_file():
         raise FileNotFoundError(f"TSG file not found: {path}")
     poi = dict(poi_spec) if poi_spec is not None else load_scenario_poi(scenario)

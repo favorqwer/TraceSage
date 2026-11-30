@@ -1,4 +1,4 @@
-"""与研究点一（attack_graph/）及单文件索引（tsg/）的复用桥接层（零 Neo4j 依赖）。"""
+"""与研究点一（attack_graph/）及单文件索引（parser/tsg_format.py）的复用桥接层（零 Neo4j 依赖）。"""
 from __future__ import annotations
 
 import importlib
@@ -9,7 +9,6 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ATTACK_GRAPH_DIR = REPO_ROOT / "attack_graph"
 ATTACK_PATH_DIR = Path(__file__).resolve().parent
-GRAPH_STORE_DIR = REPO_ROOT / "graphs"
 BASELINE_DIR = REPO_ROOT / "output" / "attack-graph-baseline"
 PATH_BASELINE_DIR = REPO_ROOT / "output" / "attack-path-baseline"
 PATH_RUNS_DIR = REPO_ROOT / "output" / "attack-path-runs"
@@ -52,7 +51,7 @@ def load_scenario(name: str) -> Any:
 
 
 def graph_path(scenario: str) -> Path:
-    """返回指定场景的正式单文件 .tsg 溯源图路径（graphs/<scenario>.tsg）。"""
+    """返回指定场景的正式单文件 .tsg 溯源图路径（output/parser-v2/<scenario>.tsg）。"""
     return attack_graph_settings().graph_path(scenario)
 
 
@@ -60,7 +59,7 @@ def open_graph(scenario: str) -> Any:
     """以 mmap 零拷贝只读方式打开指定场景的 .tsg 单文件溯源图（零 Neo4j 依赖）。"""
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    from tsg.format import TSGReader
+    from parser.tsg_format import TSGReader
 
     return TSGReader(graph_path(scenario))
 

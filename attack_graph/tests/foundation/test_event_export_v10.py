@@ -23,7 +23,7 @@ from domain.edge import edge_key  # noqa: E402
 
 if str(cfg.REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(cfg.REPO_ROOT))
-from tsg.format import TSGWriter  # noqa: E402
+from parser.tsg_format import TSGWriter  # noqa: E402
 
 
 class EventExportV10Tests(unittest.TestCase):

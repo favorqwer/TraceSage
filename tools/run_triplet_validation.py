@@ -13,6 +13,7 @@ from statistics import median
 
 import score_report_product as report_score
 from rules_match import SCORING_PROTOCOL
+from parser.tsg_format import tsg_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEMS = ("attack_graph", "provenance", "plain_llm", "engine")
@@ -164,7 +165,7 @@ def stage_mainline_archive(run, result):
 
 
 def dependencies(scenario):
-    graph_root = Path(os.environ.get("TRACESAGE_GRAPH_DIR") or ROOT / "graphs")
+    graph_root = tsg_dir(ROOT)
     rules_root = Path(os.environ.get("TRACESAGE_RULE_KG_DIR") or ROOT / "output/rule-kg/v1")
     return (graph_root / f"{scenario}.tsg",
             ROOT / "groundtruth" / f"{scenario}.groundtruth.json",
@@ -205,7 +206,7 @@ def main():
     inputs = {str(path): sha256(path) for scenario in scenarios for path in dependencies(scenario)}
     root_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     code_paths = [
-        p for directory in ("tools", "attack_graph", "attack_path", "provenance", "parser", "tsg",
+        p for directory in ("tools", "attack_graph", "attack_path", "provenance", "parser",
                             "experiments/plain_llm", "experiments/DEPIMPACT/src",
                             "experiments/DEPIMPACT/baseline")
         for p in (ROOT / directory).rglob("*")
