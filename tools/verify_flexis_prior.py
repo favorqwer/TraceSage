@@ -36,7 +36,7 @@ RULE_DIR = ROOT / "output" / "rule-kg" / "flexis-benign-v1"
 OUT_DIR = ROOT / "tmp" / "flexis-verify"
 LOG_PATH = ROOT / "tmp" / "flexis-benign-v1.log"
 PARSER_ROOT = ROOT / "output" / "parser-v2"
-GT_ROOT = ROOT / "groundtruth"
+GT_ROOT = ROOT / "groundtruth" / "sysdig" / "subgraph"
 FLEXIS_REPO = ROOT / "third_party" / "flexis"
 
 SCENARIOS: Tuple[Tuple[str, str], ...] = (

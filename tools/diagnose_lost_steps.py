@@ -135,7 +135,7 @@ def main() -> None:
     ap.add_argument("--new-dir", default=str(ROOT / "tmp/rag-pilot"))
     ap.add_argument("--before-suffix", default="_rag")
     ap.add_argument("--new-suffix", default="_rag")
-    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth"))
+    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth" / "sysdig" / "subgraph"))
     ap.add_argument("--out", default=str(ROOT / "tmp/rag-audit/lost_steps_classification.json"))
     args = ap.parse_args()
 

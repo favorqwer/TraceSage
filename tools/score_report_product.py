@@ -4,15 +4,15 @@
 用法:
     # 单个场景
     python tools/score_report_product.py --report <results/场景.json> \
-        --gt groundtruth/<场景>.groundtruth.json
+        --gt groundtruth/sysdig/subgraph/<场景>.groundtruth.json
     # 整个结果目录
     python tools/score_report_product.py --all --results-dir <dir> \
-        --gt-dir groundtruth [--json-out output/.../agent-metrics.json]
+        --gt-dir groundtruth/sysdig/subgraph [--json-out output/.../agent-metrics.json]
 
 输入:
     - agent 报告 JSON：`{"scenario":..., "edges":[{"src","syscall","dst"}, ...]}`；
       `edges` 也可以直接放在顶层数组（此时用 --scenario 指定场景名）。
-    - GT：groundtruth/<场景>.groundtruth.json（attack_path：必须集合 edges + 可能集合 rules）
+    - GT：groundtruth/sysdig/subgraph/<场景>.groundtruth.json（attack_path：必须集合 edges + 可能集合 rules）
 
 口径（与 score_graph_product.py 完全一致）:
     - 边 = (源内容, syscall, 目标内容) 精确三元组，同类边多实例去重后只算一条；
@@ -56,7 +56,7 @@ def report_syscall(edge):
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
-def load_agent_report(path, scenario=None):
+def load_agent_report(path, scenario=None, *, include_event_ids=False):
     """读取场景、带原记录属性的三元组行，以及缺字段的记录数。"""
     path = Path(path)
     if path.suffix == ".gz":
@@ -73,6 +73,7 @@ def load_agent_report(path, scenario=None):
         scenario = scenario or data.get("scenario") or fallback_scenario
     rows = []
     skipped = 0
+    event_ids = {}
     for edge in edges:
         src = eg.strip_endpoint_key(edge.get("src"))
         dst = eg.strip_endpoint_key(edge.get("dst"))
@@ -80,10 +81,12 @@ def load_agent_report(path, scenario=None):
         if not src or not dst or not syscall or syscall == "<NA>":
             skipped += 1
             continue
+        if include_event_ids:
+            event_ids.setdefault((src, syscall, dst), set()).update(edge.get("event_ids") or ())
         attributes = edge.get("record_attributes")
         for attrs in attributes or [record_attributes(edge)]:
             rows.append((src, syscall, dst, attrs))
-    return scenario, rows, skipped
+    return (scenario, rows, skipped, event_ids) if include_event_ids else (scenario, rows, skipped)
 
 
 def event_attribute_rows(report_path, rows):
@@ -112,14 +115,14 @@ def event_attribute_rows(report_path, rows):
     return [(*key, attrs) for key in sorted(requested) for attrs in attributes.get(key, [{}])]
 
 
-def evaluate(report_path, gt_path, scenario=None):
-    scenario, rows, skipped = load_agent_report(report_path, scenario)
-    gt, gt_triples = eg.load_gt(gt_path)
+def evaluate(report_path, gt_path, scenario=None, *, tsg_path=None):
+    scenario, rows, skipped, event_ids = load_agent_report(report_path, scenario, include_event_ids=True)
+    gt, gt_triples = eg.load_gt(gt_path, include_event_requirements=True)
     rules = rm.load_rules(gt)
     if any(rule.get("edge") for _, rule in rules):
         rows = event_attribute_rows(report_path, rows)
-    kinds = rm.VertexKinds.for_gt(gt)
-    met = rm.evaluate_report(gt_triples, rules, rows, kinds=kinds)
+    kinds = rm.VertexKinds.for_tsg(tsg_path) if tsg_path is not None else rm.VertexKinds.for_gt(gt)
+    met = rm.evaluate_report(gt_triples, rules, rows, kinds=kinds, event_ids_by_triplet=event_ids)
     return {
         "scoring_protocol": rm.SCORING_PROTOCOL,
         "scenario": scenario,
@@ -186,7 +189,7 @@ def main():
     ap.add_argument("--gt", help="对应 GT JSON")
     ap.add_argument("--all", action="store_true", help="批量：--results-dir 下每个 <场景>.json 对 --gt-dir/<场景>.groundtruth.json")
     ap.add_argument("--results-dir", default=str(ROOT / "output" / "agent-vs-engine" / "results"))
-    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth"))
+    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth" / "sysdig" / "subgraph"))
     ap.add_argument("--scenario", help="报告顶层是数组时用于指定场景名")
     ap.add_argument("--json-out", help="把逐场景指标写入该 JSON（含合计 micro）")
     args = ap.parse_args()

@@ -45,7 +45,7 @@
 GT 是从 **Entry 到 POI 之间** 的因果连通攻击子图。评测口径：**“召回按步骤算（必须阶段数 + 规则数），查准按边算（正确边 / 报告总边）”**。
 
 ### 3.1 标注详细程度权威参考基准
-- **基准标杆文件**：[groundtruth/1_Web_Exploit_Ransomware.groundtruth.json](file:///E:/Work/TraceSage/groundtruth/1_Web_Exploit_Ransomware.groundtruth.json)
+- **基准标杆文件**：[groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json](file:///E:/Work/TraceSage/groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json)
 - **详细程度口径**：面对任何未知场景，攻击标注的颗粒度**以此文件为参考**：
   1. **全生命周期无死角覆盖**：参考该文件包含的阶段、 must 边与 possible 规则。
   2. **绝对拒绝“最小割剪枝”**：凡是攻击者在会话中真实执行过的命令，只要事实在图上存在且属于攻击过程，**必须全部逐条列入 Must 集合**，绝不能为了追求“最简连通”而随意剔除。
@@ -102,7 +102,7 @@ GT 是从 **Entry 到 POI 之间** 的因果连通攻击子图。评测口径：
 | `summary` | `gt.py summary --db <库> --from-ns N --to-ns N --group-by action,dst [--limit 100]` | 对高频批量边按目标或动作聚合，提炼 Possible 规则。 |
 | `path` | `gt.py path --db <库> --from-key <顶点A> --to-key <顶点B> --causal` | 沿时间递增方向寻找因果连通路径，用于跨组件寻桥。 |
 | `steps` | `gt.py steps init --scenario <场景> [--from-attack <doc>]`<br>`gt.py steps update --scenario <场景> --id S01 --status found\|context\|absent`<br>`gt.py steps status --scenario <场景>` | 跟踪攻击步骤销账状态机，自动同步 `tmp/<场景>/steps.md`。 |
-| `validate` | `gt.py validate --db <库> --gt groundtruth/<场景>.groundtruth.json [--check-steps]` | 质量门禁校验：100% 边存在性、连通性（分量数=1）、时间单调性、规则附着与两不相交、counts 统计一致性。 |
+| `validate` | `gt.py validate --db <库> --gt groundtruth/sysdig/subgraph/<场景>.groundtruth.json [--check-steps]` | 质量门禁校验：100% 边存在性、连通性（分量数=1）、时间单调性、规则附着与两不相交、counts 统计一致性。 |
 
 ---
 
@@ -117,8 +117,8 @@ GT 是从 **Entry 到 POI 之间** 的因果连通攻击子图。评测口径：
 
 ## 7. GT 标准交付格式（评测兼容）
 
-文件路径：`groundtruth/<场景>.groundtruth.json`（UTF-8 编码）。
-格式统一以 [groundtruth/1_Web_Exploit_Ransomware.groundtruth.json](file:///E:/Work/TraceSage/groundtruth/1_Web_Exploit_Ransomware.groundtruth.json) 顶层结构为准，包含 `scenario`、`entry`、`poi`、`counts` 与 `attack_path`：
+文件路径：`groundtruth/sysdig/subgraph/<场景>.groundtruth.json`（UTF-8 编码）。
+格式统一以 [groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json](file:///E:/Work/TraceSage/groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json) 顶层结构为准，包含 `scenario`、`entry`、`poi`、`counts` 与 `attack_path`：
 
 ```json
 {

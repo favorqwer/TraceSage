@@ -32,7 +32,7 @@ from rules.offline import OfflineDistiller, latest_path, save_library
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="接入一个新场景并重算名单")
-    ap.add_argument("--scenario", required=True, help="新场景全名（与 groundtruth/<名>.groundtruth.json 一致）")
+    ap.add_argument("--scenario", required=True, help="新场景全名（与 groundtruth/sysdig/subgraph/<名>.groundtruth.json 一致）")
     ap.add_argument("--base", default=None, help="基线规则库（默认读 latest.txt）")
     ap.add_argument("--out", default=None, help="输出路径（默认生成新版本条目）")
     ap.add_argument("--no-latest", action="store_true", help="不更新 latest.txt 指针")

@@ -3,10 +3,10 @@
 
 用法:
     python tools/score_graph_product.py output/engine-runs/new-parser-v2/<场景>/baseline.json \
-        --gt groundtruth/<场景>.groundtruth.json [--database <场景库>] [--window SECONDS]
+        --gt groundtruth/sysdig/subgraph/<场景>.groundtruth.json [--database <场景库>] [--window SECONDS]
 
 输入:
-    - GT 文件：groundtruth/<场景>.groundtruth.json（gt-annotator 产出，用 --gt 指定）
+    - GT 文件：groundtruth/sysdig/subgraph/<场景>.groundtruth.json（gt-annotator 产出，用 --gt 指定）
     - BaselineRunner 产出的 baseline.json
 
 图模型口径（与 parser 写入的 -v2 图一致，没有旧图回退）:
@@ -45,7 +45,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "provenance"))
 import rules_match as rm  # noqa: E402
 from domain.keys import path_part  # noqa: E402
-# GT 文件与场景说明同放 groundtruth/。
+# GT 文件与场景说明同放 groundtruth/sysdig/subgraph/。
 
 
 def load_env(path=ROOT / ".env"):
@@ -73,7 +73,7 @@ def strip_endpoint_key(k):
         return k.split(":", 2)[2]
     return path_part(k)
 
-def load_gt(path):
+def load_gt(path, *, include_event_requirements=False):
     gt = json.loads(Path(path).read_text(encoding="utf-8"))
     triples = []
     for phase in gt.get("attack_path", []):
@@ -83,7 +83,10 @@ def load_gt(path):
             src = strip_endpoint_key(edge.get("src"))
             dst = strip_endpoint_key(edge.get("dst"))
             if src and call and dst:
-                triples.append((src, call, dst, phase_name))
+                triple = (src, call, dst, phase_name)
+                if include_event_requirements and "required_event_id" in edge:
+                    triple += (edge["required_event_id"],)
+                triples.append(triple)
     return gt, triples
 
 
@@ -118,6 +121,7 @@ def load_final_graph(baseline_path):
                 "src": strip_endpoint_key(id2content.get(src_id)),
                 "dst": strip_endpoint_key(id2content.get(dst_id)),
                 "event_id": event_id,
+                "event_ids": entry.get("event_ids") or [],
                 "syscall": entry.get("syscall"),
                 "bytes": entry.get("bytes"),
                 "duration_ns": entry.get("duration_ns"),
@@ -227,7 +231,12 @@ def fmt_offset(seconds):
 
 
 def report(title, triples, gt_triples, rules=(), kinds=None, instances=None, poi=None):
-    met = rm.evaluate_report(gt_triples, rules, triples, kinds=kinds)
+    event_ids = {}
+    if any(len(step) > 4 for step in gt_triples):
+        for instance in instances or ():
+            key = (instance["src"], instance["syscall"], instance["dst"])
+            event_ids.setdefault(key, set()).update(instance.get("event_ids") or ())
+    met = rm.evaluate_report(gt_triples, rules, triples, kinds=kinds, event_ids_by_triplet=event_ids)
     print(f"\n== {title} ==")
     print(
         f"召回（按步骤） {met['steps_hit']}/{met['steps_total']} = {met['recall_steps']:.1%}   "
@@ -273,7 +282,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("baseline", help="baseline.json 路径")
     parser.add_argument("--gt", required=True,
-                        help="GT 文件路径（groundtruth/<场景>.groundtruth.json）")
+                        help="GT 文件路径（groundtruth/sysdig/subgraph/<场景>.groundtruth.json）")
     parser.add_argument("--database",
                         help="场景库名（-v2）；缺省取 baseline.json 的 meta.database")
     parser.add_argument("--json-out", type=Path, help="写入结构化三元组评分")
@@ -286,7 +295,7 @@ def main():
     )
     args = parser.parse_args()
 
-    gt, gt_triples = load_gt(args.gt)
+    gt, gt_triples = load_gt(args.gt, include_event_requirements=True)
     rules = rm.load_rules(gt)
     kinds = rm.VertexKinds.for_gt(gt)
     instances, poi, meta, embedded, _ = load_final_graph(args.baseline)
@@ -328,7 +337,7 @@ def main():
             gt_triples,
             rules=rules,
             kinds=kinds,
-            instances=instances,
+            instances=kept,
             poi=poi,
         )
         windows.append({"seconds": window, **window_metrics})

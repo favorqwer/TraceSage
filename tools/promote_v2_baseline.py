@@ -139,7 +139,7 @@ def main() -> None:
     rows = []
     for scenario in SCENARIOS:
         report = reports_dir / f"{scenario}_rag.json"
-        gt = ROOT / "groundtruth" / f"{scenario}.groundtruth.json"
+        gt = ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json"
         if not report.is_file():
             raise SystemExit(f"缺少报告：{report}")
         data = json.loads(report.read_text(encoding="utf-8"))
@@ -269,7 +269,7 @@ def main() -> None:
         "  --output output/provenance-runs/<场景>_rag.json",
         ".venv/Scripts/python.exe tools/score_report_product.py \\",
         "  --report output/provenance-runs/<场景>_rag.json \\",
-        "  --gt groundtruth/<场景>.groundtruth.json",
+        "  --gt groundtruth/sysdig/subgraph/<场景>.groundtruth.json",
         "```",
         "",
         "报告压缩件在 `reports_v2/`，SHA256 见 `summary_v2.json`；代码指纹见 `code-fingerprints.json`。",

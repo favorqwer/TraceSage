@@ -24,7 +24,10 @@ experiments/DEPIMPACT/.baseline-build/
 gt-annotator/tmp/
 .claude/
 
-Transparent_Computing_Engagement_3_Dataset/
+# 第三方数据集、依赖副本与本地工具状态
+Transparent_Computing_Engagement_*_Dataset/
+experiments/DEPCOMM/deps/
+.workbuddy-ai/
 
 # 规则库二进制产物（可由 tools/rebuild_library.py --from-scratch 重建）
 provenance/config/rules-library/*.bitmaps.bin

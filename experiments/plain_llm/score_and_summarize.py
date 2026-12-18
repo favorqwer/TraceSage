@@ -31,7 +31,7 @@ from plainllm.checkpoint import ENDPOINT_IDENTITY, PROTOCOL  # noqa: E402
 from plainllm.settings import load_config  # noqa: E402
 
 SCORE_TOOL = ROOT / "tools" / "score_report_product.py"
-GT_DIR = ROOT / "groundtruth"
+GT_DIR = ROOT / "groundtruth" / "sysdig" / "subgraph"
 PROVENANCE_SUMMARY = ROOT / "output" / "provenance-baseline" / "summary_v2.json"
 ENGINE_DIR = ROOT / "output" / "engine-baseline"
 

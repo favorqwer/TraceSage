@@ -23,25 +23,33 @@
 - 召回与查准的分母不同，禁止合成单一的 F1 或「综合分」。
 - 两套系统对比时，两侧必须使用同一汇总口径与同一分母，并额外给出逐场景配对差值（新方法减基线），不得只比合并值。
 
-## DARPA 原始事件评测
+## DARPA E3/E5 召回与查准
 
-`tools/score_event_product.py` 使用 `event-v1` 按同一张图内的原始事件编号评分。
-每场 GT 必须有且只有一个已入图的调查起点（POI）。评分器将 POI 固定计入必选事件和它所属的步骤。
-只有实际输出的事件或最终图边包含该编号才得分。报告头部的调查起点信息只用于核对输入。
-相同编号重复输出只计一次。每步要求命中全部必选事件和每个活动组的至少一条成员。
-证据未确认的动作、辅助记录和单列的失败尝试保留在原始标注中。
+DARPA E3（5 场）与 E5（4 场）的 GT 已冻结为自包含的图事件三元组版，分别放在
+`groundtruth/darpa-e3/` 与 `groundtruth/darpa-e5/`，字段为 `scenario`、`poi`、`graph`、
+`attack_path`。sysdig 自建场景的 10 份 GT 在 `groundtruth/sysdig/`：子图级在 `subgraph/`（`*.groundtruth.json`），
+路径级在 `path/`（`*.path_gt.json`）。评分与其他场景共用 `triplet-v1` 口径，
+不再经过 raw GT 与 `gt-to-tsg`
+映射转换：必标边自带 `event_ids` 与 `role`，POI 边带 `required_event_id`，活动组展开为
+`rules`；`graph` 指向 `output/parser-v2/<场景>.tsg`，评分器按场景名自动加载顶点种类。
 
-三个离线基线可以用同一个入口汇总。单场评分使用 `case`，指定 `--scenario`、`--method`、
-`--run` 和 `--out`。研究点一的 DARPA 报告同样使用 `case --method tracesage`。
-
-```powershell
-python tools/score_event_product.py --scope output/darpa-e3-final-evidence/scoring-scope.json batch `
-  --runs-dir output/darpa-e3-offline-baselines --out-dir output/darpa-e3-offline-baselines/event-v1
+```bash
+python tools/score_report_product.py --report <report.json> --gt groundtruth/darpa-e3/<场景>.groundtruth.json
+python tools/score_graph_product.py <baseline.json> --gt groundtruth/darpa-e5/<场景>.groundtruth.json
 ```
+
+- 召回按步骤：必标条目（含 POI）与规则各算 1 步；POI 固定计入分母，只有输出边携带
+  原始 POI 事件编号才算命中。查准按 `(源, 系统调用, 目标)` 去重三元组。
+- 归档对比产物在 `output/experiment-archives/darpa-e{3,5}/triplet-v1/`；
+  `output/e3e5-gt-freeze-verification.json` 记录 9 份 GT 与 32 组归档报告（E3 5×4、E5 4×3）
+  的重评结果，32/32 与归档分数逐字段一致。
+- 旧事件评分入口 `tools/score_event_product.py` 及其
+  `scoring-scope.json`、`*.gt-to-tsg.json` 映射已退役；原始标注与审计证据留档在
+  `output/darpa-e{3,5}-final-evidence/raw-groundtruth/`。
 
 ## 研究点二路径级双阶段评测口径
 
 - 研究点二（`attack_path/`）面向路径推理与排序，评测实现于 `attack_path/eval_paths.py`，不适用上述研究点一三元组微平均公式，两组口径不得混用：
-  - **真值标准答案来源**：`groundtruth/<场景名>.path_gt.json`（由 `attack_path/path_gt_validator.py` 执行 6 项门禁校验）。
+  - **真值标准答案来源**：`groundtruth/sysdig/path/<场景名>.path_gt.json`（由 `attack_path/path_gt_validator.py` 执行 6 项门禁校验）。
   - **阶段一指标（候选路径生成覆盖率）**：`cov(P)` 与 `cov(A)`，分别表示候选路径集合中至少存在一条完整命中主路径（`role="primary"`）或任一真值路径（全部 key steps 与 `poi` 精确对齐）的场景比例。
   - **阶段二指标（Top-K 排序质量）**：按模型最终分数降序排列，统计 `Hit@1 / @3 / @5 / @10`、`MRR`（首个命中真值路径名次倒数的全场景均值）、`FP@5 / @10`（前 5 / 10 名候选里未命中任何真值路径的比例）与单场景推理平均耗时，并按物理断链及 DAG 可达性输出 `all`、`complete_no_break` 等 5 子集分层汇总及 `>=80%` 关键步辅助观测口径。

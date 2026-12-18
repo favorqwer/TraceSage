@@ -45,7 +45,7 @@
 & ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --replay-trace output/attack-graph-baseline/traces/8_FTP_WeakCreds_WebShell_Exfiltration.trace.jsonl --output output/attack-graph-runs/check/report.json
 
 # 官方口径评分
-& ./.venv/Scripts/python.exe tools/score_report_product.py --report output/attack-graph-runs/check/report.json --gt groundtruth/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
+& ./.venv/Scripts/python.exe tools/score_report_product.py --report output/attack-graph-runs/check/report.json --gt groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
 
 # 运行 foundation 基础单元测试与 tsg 引擎测试
 & ./.venv/Scripts/python.exe -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"

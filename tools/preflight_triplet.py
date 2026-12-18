@@ -23,7 +23,7 @@ def main():
     print(f"场景数：{len(scenarios)}", flush=True)
     for scenario in scenarios:
         paths = (tsg_dir(ROOT) / f"{scenario}.tsg",
-                 ROOT / "groundtruth" / f"{scenario}.groundtruth.json",
+                 ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json",
                  ROOT / "output/rule-kg/v1/folds" / f"{scenario}.json",
                  ROOT / "output/provenance-baseline/distill/fold-libraries" / f"{scenario}.json")
         for path in paths:

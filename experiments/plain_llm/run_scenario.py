@@ -21,7 +21,7 @@ from plainllm.settings import load_config  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--scenario", required=True, help="场景全名（与 groundtruth 文件名一致）")
+    parser.add_argument("--scenario", required=True, help="场景全名（与 groundtruth/sysdig/subgraph 文件名一致）")
     parser.add_argument("--config", default=None, help="配置文件，默认 experiments/plain_llm/config.yaml")
     parser.add_argument("--out", default=None, help="输出目录，默认 <output_root>/<场景>")
     parser.add_argument("--chunk-size", type=int, default=None, help="阶段一每批边数")

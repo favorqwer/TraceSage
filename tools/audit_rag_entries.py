@@ -44,7 +44,7 @@ def build_scenario_context(scenario: str, fold_dir: Path) -> Tuple[Any, Dict[Tup
     return matcher, matched_all, audit
 
 def audit_gt_edges(scenario, retriever, matcher, matched_all, limit):
-    gt = json.loads((ROOT / "groundtruth" / f"{scenario}.groundtruth.json").read_text(encoding="utf-8"))
+    gt = json.loads((ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json").read_text(encoding="utf-8"))
     rows = []
     for edge in egr.gt_edge_rows(gt):
         expected = {str(m.get("id")) for m in matched_all.get((edge["src"], edge["syscall"], edge["dst"]), [])}

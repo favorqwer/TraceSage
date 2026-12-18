@@ -168,7 +168,7 @@ def dependencies(scenario):
     graph_root = tsg_dir(ROOT)
     rules_root = Path(os.environ.get("TRACESAGE_RULE_KG_DIR") or ROOT / "output/rule-kg/v1")
     return (graph_root / f"{scenario}.tsg",
-            ROOT / "groundtruth" / f"{scenario}.groundtruth.json",
+            ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json",
             rules_root / "folds" / f"{scenario}.json",
             ROOT / "output/provenance-baseline/distill/fold-libraries" / f"{scenario}.json")
 

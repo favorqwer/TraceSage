@@ -26,7 +26,7 @@ from typing import Dict, List, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 KG = ROOT / "output" / "rule-kg" / "flexis-exact-v1"
-GT_ROOT = ROOT / "groundtruth"
+GT_ROOT = ROOT / "groundtruth" / "sysdig" / "subgraph"
 
 SCENARIOS: Tuple[Tuple[str, str], ...] = (
     ("1_Web_Exploit_Ransomware", "1_Web_Exploit_Ransomware-r3"),

@@ -37,7 +37,7 @@
 
 ```powershell
 & ./.venv/Scripts/python.exe provenance/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --output tmp/provenance-check/report.json
-& ./.venv/Scripts/python.exe tools/score_report_product.py --report tmp/provenance-check/report.json --gt groundtruth/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
+& ./.venv/Scripts/python.exe tools/score_report_product.py --report tmp/provenance-check/report.json --gt groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
 ```
 
 默认结果目录为 `output/provenance-runs/`，不自动更新正式基线。评分按人工标准答案步骤计算召回，按源、系统调用、目标三元组计算查准。未排除边不计入确认输出。

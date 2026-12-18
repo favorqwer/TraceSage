@@ -288,7 +288,7 @@ def build_raw_causal_adjacency(stream_fn: Callable[[], Iterator[TraceEvent]]) ->
 
 def load_groundtruth_pairs(scene_name: str) -> List[Tuple[str, str]]:
     """若存在对应的 Ground Truth 标注文件，加载其中所有关键攻击实体因果对。"""
-    gt_dir = os.path.join(REPO_ROOT, "groundtruth")
+    gt_dir = os.path.join(REPO_ROOT, "groundtruth", "sysdig", "subgraph")
     candidates = [
         os.path.join(gt_dir, f"{scene_name}.groundtruth.json"),
         os.path.join(gt_dir, f"{scene_name.replace('.jsonl', '')}.groundtruth.json"),

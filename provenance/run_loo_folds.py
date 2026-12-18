@@ -338,7 +338,7 @@ def evaluate(fold_libs, out_dir, mode="rules", keep_dir=None):
         ev_path = tmp / f"eval_{k}.json"
         subprocess.run([sys.executable, "tools/score_report_product.py",
                         "--report", str(rep_path),
-                        "--gt", f"groundtruth/{k}.groundtruth.json",
+                        "--gt", f"groundtruth/sysdig/subgraph/{k}.groundtruth.json",
                         "--json-out", str(ev_path)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         ev = json.loads(ev_path.read_text(encoding="utf-8"))["scenarios"][0]

@@ -1,803 +1,183 @@
 {
   "scenario": "E3_THEIA_3.3_Firefox",
-  "official_report": "output/darpa-public-groundtruth/darpa/E3/TC_Ground_Truth_Report_E3_Update.pdf",
-  "section": "3.3",
-  "pdf_pages": [
-    10,
-    11,
-    12
-  ],
-  "public_sources": [
-    "ProvCTDG THEIA Firefox 原始事件标签",
-    "REAPr THEIA §3.3 事件标签",
-    "DARPA E3 官方 §3.3 行动日志与交互清单"
-  ],
-  "scope_note": "Allstate 尝试、首次 Gatech 会话中的 clean 和后续 profile 会话分别核实。公开文件的 success/failure 是其尝试标签，原始事件的调用结果单独保留。",
-  "scan": "theia-official/scan.json",
   "poi": {
-    "host": "0A00063C-5254-00F0-0D60-000000000070",
-    "uuid": "5338C80F-2428-2415-3146-410000000010",
-    "timestamp_ns": 1523386709306783827
+    "event_id": 4275572,
+    "rel": "p2f",
+    "rel_full": "ProcessToFile",
+    "syscall": "write",
+    "action": "write",
+    "start_ns": 1523386709306783827,
+    "end_ns": 1523386709306783827,
+    "result": null,
+    "bytes": 166640,
+    "effect": "",
+    "src_vid": 4242,
+    "dst_vid": 18688,
+    "src_kind": "Process",
+    "src_key": "0A00063C-5254-00F0-0D60-000000000070||8230|1523386709306485811|26200C31-0000-0000-0000-000000000020",
+    "dst_kind": "File",
+    "dst_key": "/var/log/xdev",
+    "src_host": "0A00063C-5254-00F0-0D60-000000000070",
+    "dst_host": "0A00063C-5254-00F0-0D60-000000000070",
+    "src_file_type": null,
+    "dst_file_type": "unknown",
+    "extra_off": 0,
+    "payload_b64": null,
+    "to_path": null,
+    "mode": null,
+    "bytes_known": true,
+    "time_kind": "point"
   },
-  "counts": {
-    "attempt": 1,
-    "required": 10,
-    "activity_groups": 1,
-    "activity_events": 6,
-    "POI": 1
-  },
-  "steps": [
-    {
-      "id": "F1",
-      "description": "Allstate 相关尝试及浏览器异常",
-      "groups": [],
-      "events": [
-        {
-          "uuid": "58162CD3-5726-2415-E7AE-150000000010",
-          "timestamp_ns": 1523384732604962392,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 1512059,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "8B161C29-0000-0000-0000-000000000020",
-            "80370C6E-67A4-3D82-45E8-500000000040",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                5771
-              ],
-              "start_ns": [
-                1523384677405049902
-              ],
-              "names": [
-                "/usr/bin/fluxbox"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "61.130.69.232"
-              ],
-              "endpoints": [
-                "128.55.12.110:42087->61.130.69.232:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [],
-          "reapr": [
-            "theia_3.3_fail_allstate:attack"
-          ],
-          "role": "attempt",
-          "rationale": "REAPr 将该事件归到 Allstate 尝试，原始远端是官方 §3.3.3 所列端点。"
-        }
-      ],
-      "evidence_gap": "连接事件无法单独证实浏览器崩溃；尚未唯一定位崩溃记录。"
-    },
+  "graph": "output/parser-v2/E3_THEIA_3.3_Firefox.tsg",
+  "attack_path": [
     {
       "id": "F2",
-      "description": "18:31 后 Gatech 访问及连接",
-      "groups": [],
-      "events": [
+      "phase": "F2 18:31 后 Gatech 访问及连接",
+      "edges": [
         {
-          "uuid": "45B0FB64-A926-2415-5BAB-3B0000000010",
-          "timestamp_ns": 1523385082943615045,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4004179,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "06187E2A-0000-0000-0000-000000000020",
-            "80370C6E-4C81-8D2B-B0CB-500000000040",
-            "00000000-0000-0000-0000-000000000000"
+          "src": "/usr/bin/fluxbox",
+          "syscall": "connect",
+          "dst": "128.55.12.110:33100->141.43.176.203:80",
+          "event_ids": [
+            3909649
           ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                6150
-              ],
-              "start_ns": [
-                1523385031818970079
-              ],
-              "names": [
-                "/usr/bin/fluxbox"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "141.43.176.203"
-              ],
-              "endpoints": [
-                "128.55.12.110:33100->141.43.176.203:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [],
-          "reapr": [
-            "theia_3.3_fail_gatech_clean:attack"
-          ],
-          "role": "required",
-          "rationale": "18:31 在原始日志观察到向报告中的 Gatech 端点和后续加载端点的两次连接，REAPr 均归到 clean 所在的会话。"
+          "role": "required"
         },
         {
-          "uuid": "4829E667-A926-2415-59AE-3B0000000010",
-          "timestamp_ns": 1523385082992535880,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4004985,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "4E18B22A-0000-0000-0000-000000000020",
-            "80370C6E-42AD-9299-4497-500000000040",
-            "00000000-0000-0000-0000-000000000000"
+          "src": "/home/admin/Downloads/firefox/firefox",
+          "syscall": "connect",
+          "dst": "128.55.12.110:44354->146.153.68.151:80",
+          "event_ids": [
+            3910415
           ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                6222
-              ],
-              "start_ns": [
-                1523385082984138055
-              ],
-              "names": [
-                "/home/admin/Downloads/firefox/firefox"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "146.153.68.151"
-              ],
-              "endpoints": [
-                "128.55.12.110:44354->146.153.68.151:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [],
-          "reapr": [
-            "theia_3.3_fail_gatech_clean:attack"
-          ],
-          "role": "required",
-          "rationale": "18:31 在原始日志观察到向报告中的 Gatech 端点和后续加载端点的两次连接，REAPr 均归到 clean 所在的会话。"
+          "role": "required"
         }
       ],
-      "evidence_gap": null
+      "rules": []
     },
     {
       "id": "F3",
-      "description": "clean 写入、执行和回连",
-      "groups": [],
-      "events": [
+      "phase": "F3 clean 写入、执行和回连",
+      "edges": [
         {
-          "uuid": "764AB6F2-DF26-2415-B8F5-3B0000000010",
-          "timestamp_ns": 1523385317249665654,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4024033,
-          "raw_type": "EVENT_WRITE",
-          "refs": [
-            "64189C2B-0000-0000-0000-000000000020",
-            "0100D00F-44C5-0600-0000-00006E15B00E",
-            "00000000-0000-0000-0000-000000000000"
+          "src": "/home/admin/Downloads/firefox/firefox",
+          "syscall": "write",
+          "dst": "/home/admin/clean",
+          "event_ids": [
+            3928682
           ],
-          "rc": null,
-          "size": 166784,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                6244
-              ],
-              "start_ns": [
-                1523385317249349622
-              ],
-              "names": [
-                "/home/admin/Downloads/firefox/firefox"
-              ]
-            },
-            {
-              "kind": [
-                "FileObject"
-              ],
-              "names": [
-                "/home/admin/clean"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:failure"
-          ],
-          "reapr": [
-            "theia_3.3_fail_gatech_clean:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开事件标签和原始日志都覆盖同一路径的写入、执行，以及随后该进程实例发起的回连。官方记录了这些动作，后来进程停止响应。"
+          "role": "required"
         },
         {
-          "uuid": "D76CBCF4-E226-2415-3BF6-3B0000000010",
-          "timestamp_ns": 1523385330168523991,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4024171,
-          "raw_type": "EVENT_EXECUTE",
-          "refs": [
-            "6818A92B-0000-0000-0000-000000000020",
-            "0100D00F-44C5-0600-0000-00006E15B00E",
-            "00000000-0000-0000-0000-000000000000"
+          "src": "/home/admin/clean",
+          "syscall": "execve",
+          "dst": "/home/admin/clean",
+          "event_ids": [
+            3928813
           ],
-          "rc": null,
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "05000000-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                6248
-              ],
-              "start_ns": [
-                1523385330168501706
-              ],
-              "names": [
-                "/home/admin/clean"
-              ]
-            },
-            {
-              "kind": [
-                "FileObject"
-              ],
-              "names": [
-                "/home/admin/clean"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:failure"
-          ],
-          "reapr": [
-            "theia_3.3_fail_gatech_clean:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开事件标签和原始日志都覆盖同一路径的写入、执行，以及随后该进程实例发起的回连。官方记录了这些动作，后来进程停止响应。"
+          "role": "required"
         },
         {
-          "uuid": "9795E2F4-E226-2415-4DF6-3B0000000010",
-          "timestamp_ns": 1523385330171024791,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4024199,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "6818A92B-0000-0000-0000-000000000020",
-            "80370C6E-AAB0-A174-5848-500000000040",
-            "00000000-0000-0000-0000-000000000000"
+          "src": "/home/admin/clean",
+          "syscall": "connect",
+          "dst": "128.55.12.110:45226->161.116.88.72:80",
+          "event_ids": [
+            3928831
           ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "05000000-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                6248
-              ],
-              "start_ns": [
-                1523385330168501706
-              ],
-              "names": [
-                "/home/admin/clean"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "161.116.88.72"
-              ],
-              "endpoints": [
-                "128.55.12.110:45226->161.116.88.72:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:failure"
-          ],
-          "reapr": [
-            "theia_3.3_fail_gatech_clean:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开事件标签和原始日志都覆盖同一路径的写入、执行，以及随后该进程实例发起的回连。官方记录了这些动作，后来进程停止响应。"
+          "role": "required"
         }
       ],
-      "evidence_gap": null
+      "rules": []
     },
     {
       "id": "F4",
-      "description": "后一次 Gatech 会话及 profile 写入、执行和回连",
-      "groups": [
+      "phase": "F4 后一次 Gatech 会话及 profile 写入、执行和回连",
+      "edges": [
         {
-          "criterion": {
-            "subjects": [
-              "FB1F9E30-0000-0000-0000-000000000020"
-            ],
-            "types": [
-              "EVENT_SENDTO",
-              "EVENT_RECVFROM"
-            ],
-            "remote_prefix": "161.116.88.72",
-            "start_ns": 1523386599793591000,
-            "end_ns": 1523386709306784000,
-            "rationale": "同一 profile 实例在回连后、xdev 写入前与报告指定远端的数据交互。"
+          "src": "/usr/bin/fluxbox",
+          "syscall": "connect",
+          "dst": "128.55.12.110:33157->141.43.176.203:80",
+          "event_ids": [
+            4135388
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/home/admin/Downloads/firefox/firefox",
+          "syscall": "connect",
+          "dst": "128.55.12.110:44411->146.153.68.151:80",
+          "event_ids": [
+            4136152
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/home/admin/Downloads/firefox/firefox",
+          "syscall": "write",
+          "dst": "/home/admin/profile",
+          "event_ids": [
+            4233516
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/home/admin/profile",
+          "syscall": "execve",
+          "dst": "/home/admin/profile",
+          "event_ids": [
+            4237978
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/home/admin/profile",
+          "syscall": "connect",
+          "dst": "128.55.12.110:45668->161.116.88.72:80",
+          "event_ids": [
+            4237996
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "F4-1",
+          "direction": "either",
+          "action": [
+            "recvfrom",
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "/home/admin/profile"
+            ]
           },
-          "events": [
-            {
-              "uuid": "1F0D5990-0A28-2415-63B3-400000000010",
-              "timestamp_ns": 1523386599794609439,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365482,
-              "raw_type": "EVENT_SENDTO",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "222",
-              "size": 222
-            },
-            {
-              "uuid": "17435990-0A28-2415-64B3-400000000010",
-              "timestamp_ns": 1523386599794623255,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365483,
-              "raw_type": "EVENT_SENDTO",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "16",
-              "size": 16
-            },
-            {
-              "uuid": "7FF6E992-0A28-2415-6EB3-400000000010",
-              "timestamp_ns": 1523386599837660799,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365493,
-              "raw_type": "EVENT_RECVFROM",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "230",
-              "size": 230
-            },
-            {
-              "uuid": "4287EA92-0A28-2415-6FB3-400000000010",
-              "timestamp_ns": 1523386599837697858,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365494,
-              "raw_type": "EVENT_RECVFROM",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "16",
-              "size": 16
-            },
-            {
-              "uuid": "D0FEF192-0A28-2415-70B3-400000000010",
-              "timestamp_ns": 1523386599838187216,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365495,
-              "raw_type": "EVENT_SENDTO",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "222",
-              "size": 222
-            },
-            {
-              "uuid": "8F30F292-0A28-2415-71B3-400000000010",
-              "timestamp_ns": 1523386599838199951,
-              "host": "0A00063C-5254-00F0-0D60-000000000070",
-              "member": "ta1-theia-e3-official-6r.json",
-              "line": 4365496,
-              "raw_type": "EVENT_SENDTO",
-              "refs": [
-                "FB1F9E30-0000-0000-0000-000000000020",
-                "80370C6E-64B2-A174-5848-500000000040",
-                "00000000-0000-0000-0000-000000000000"
-              ],
-              "rc": "88",
-              "size": 88
-            }
-          ],
-          "count": 6
+          "target": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:45668->161.116.88.72:80"
+            ]
+          }
         }
-      ],
-      "events": [
-        {
-          "uuid": "DF53003A-E927-2415-7A22-3F0000000010",
-          "timestamp_ns": 1523386456612033503,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4258897,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "7F1FD92F-0000-0000-0000-000000000020",
-            "80370C6E-8581-8D2B-B0CB-500000000040",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8063
-              ],
-              "start_ns": [
-                1523386402855280509
-              ],
-              "names": [
-                "/usr/bin/fluxbox"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "141.43.176.203"
-              ],
-              "endpoints": [
-                "128.55.12.110:33157->141.43.176.203:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
-          ],
-          "role": "required",
-          "rationale": "第二组外连与 clean 的进程和时间不同，REAPr 将其归到 profile 会话；两个远端均由官方列出。"
-        },
-        {
-          "uuid": "EE12033C-E927-2415-7625-3F0000000010",
-          "timestamp_ns": 1523386456645767918,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4259699,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "C21F0F30-0000-0000-0000-000000000020",
-            "80370C6E-7BAD-9299-4497-500000000040",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8130
-              ],
-              "start_ns": [
-                1523386456639470143
-              ],
-              "names": [
-                "/home/admin/Downloads/firefox/firefox"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "146.153.68.151"
-              ],
-              "endpoints": [
-                "128.55.12.110:44411->146.153.68.151:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
-          ],
-          "role": "required",
-          "rationale": "第二组外连与 clean 的进程和时间不同，REAPr 将其归到 profile 会话；两个远端均由官方列出。"
-        },
-        {
-          "uuid": "AB9231DC-0828-2415-DEA1-400000000010",
-          "timestamp_ns": 1523386592477156011,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4360914,
-          "raw_type": "EVENT_WRITE",
-          "refs": [
-            "F71F9730-0000-0000-0000-000000000020",
-            "0100D00F-5EC5-0600-0000-0000697C471C",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": null,
-          "size": 166784,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "8C081700-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8183
-              ],
-              "start_ns": [
-                1523386592476847711
-              ],
-              "names": [
-                "/home/admin/Downloads/firefox/firefox"
-              ]
-            },
-            {
-              "kind": [
-                "FileObject"
-              ],
-              "names": [
-                "/home/admin/profile"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:success"
-          ],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开标签共同定位了原始 profile 写入、执行和回连。"
-        },
-        {
-          "uuid": "ACD92890-0A28-2415-4DB3-400000000010",
-          "timestamp_ns": 1523386599791450540,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4365449,
-          "raw_type": "EVENT_EXECUTE",
-          "refs": [
-            "FB1F9E30-0000-0000-0000-000000000020",
-            "0100D00F-5EC5-0600-0000-0000697C471C",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": null,
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "05000000-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8187
-              ],
-              "start_ns": [
-                1523386599791426932
-              ],
-              "names": [
-                "/home/admin/profile"
-              ]
-            },
-            {
-              "kind": [
-                "FileObject"
-              ],
-              "names": [
-                "/home/admin/profile"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:success"
-          ],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开标签共同定位了原始 profile 写入、执行和回连。"
-        },
-        {
-          "uuid": "95804990-0A28-2415-5FB3-400000000010",
-          "timestamp_ns": 1523386599793590421,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4365477,
-          "raw_type": "EVENT_CONNECT",
-          "refs": [
-            "FB1F9E30-0000-0000-0000-000000000020",
-            "80370C6E-64B2-A174-5848-500000000040",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": "0",
-          "size": null,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "05000000-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8187
-              ],
-              "start_ns": [
-                1523386599791426932
-              ],
-              "names": [
-                "/home/admin/profile"
-              ]
-            },
-            {
-              "kind": [
-                "NetFlowObject"
-              ],
-              "remote": [
-                "161.116.88.72"
-              ],
-              "endpoints": [
-                "128.55.12.110:45668->161.116.88.72:80"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:success"
-          ],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
-          ],
-          "role": "required",
-          "rationale": "两份公开标签共同定位了原始 profile 写入、执行和回连。"
-        }
-      ],
-      "evidence_gap": null
+      ]
     },
     {
       "id": "F5",
-      "description": "xdev 文件写入与其后的连接活动",
-      "groups": [],
-      "events": [
+      "phase": "F5 xdev 文件写入与其后的连接活动",
+      "edges": [
         {
-          "uuid": "5338C80F-2428-2415-3146-410000000010",
-          "timestamp_ns": 1523386709306783827,
-          "host": "0A00063C-5254-00F0-0D60-000000000070",
-          "member": "ta1-theia-e3-official-6r.json",
-          "line": 4404592,
-          "raw_type": "EVENT_WRITE",
-          "refs": [
-            "26200C31-0000-0000-0000-000000000020",
-            "0100D00F-1D12-1E00-0000-00009F8F0C12",
-            "00000000-0000-0000-0000-000000000000"
-          ],
-          "rc": null,
-          "size": 166640,
-          "entities": [
-            {
-              "kind": [
-                "Subject"
-              ],
-              "parent": [
-                "05000000-0000-0000-0000-000000000020"
-              ],
-              "pid": [
-                8230
-              ],
-              "start_ns": [
-                1523386709306485811
-              ],
-              "names": [
-                "/home/admin/profile (deleted)"
-              ]
-            },
-            {
-              "kind": [
-                "FileObject"
-              ],
-              "names": [
-                "/var/log/xdev"
-              ]
-            },
-            {}
-          ],
-          "provctdg": [
-            "firefox_backdoor:success"
-          ],
-          "reapr": [
-            "theia_3.3_success_gatech_profile:attack"
+          "src": "/home/admin/profile (deleted)",
+          "syscall": "write",
+          "dst": "/var/log/xdev",
+          "event_ids": [
+            4275572
           ],
           "role": "POI",
-          "rationale": "官方 §3.3.2 与 §3.3.4 最后明确记录的 xdev 写入可唯一回查，两份公开来源同时覆盖。"
+          "required_event_id": 4275572
         }
       ],
-      "evidence_gap": "后续连接可从网络操作观察，载荷内容及控制台状态未由这条日志证明。"
+      "rules": []
     }
   ]
 }

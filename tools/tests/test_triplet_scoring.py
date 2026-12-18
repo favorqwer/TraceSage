@@ -14,6 +14,28 @@ from triplet_report import merge_report_edges, refresh_event_totals
 
 
 class TripletScoringTest(unittest.TestCase):
+    def test_poi_requires_event_id_on_actual_matching_edge(self):
+        poi = {"src": "/bin/rm", "syscall": "unlink", "dst": "/tmp/file"}
+        write = {"src": "/bin/sh", "syscall": "write", "dst": "/tmp/file"}
+        gt = {"attack_path": [{"edges": [{**poi, "required_event_id": 51}, write]}]}
+        with tempfile.TemporaryDirectory() as folder, patch.object(rm.VertexKinds, "for_gt", return_value=None):
+            gt_path = Path(folder) / "gt.json"
+            report_path = Path(folder) / "report.json"
+            gt_path.write_text(json.dumps(gt), encoding="utf-8")
+            for edges, expected in (
+                ([write], (1, 1, 1)),
+                ([{**poi, "event_ids": [52]}, {**write, "event_ids": [51]}], (1, 1, 2)),
+                ([{**poi, "event_ids": [51]}, write], (2, 2, 2)),
+            ):
+                report_path.write_text(
+                    json.dumps({"poi": {"event_id": 51}, "edges": edges}), encoding="utf-8",
+                )
+                actual = reports.evaluate(report_path, gt_path)
+                self.assertEqual(actual["steps_total"], 2)
+                self.assertEqual(
+                    (actual["steps_hit"], actual["correct_edges"], actual["reported_triples"]), expected,
+                )
+
     def test_totals_and_numeric_rule_use_distinct_events(self):
         triple = ("p", "write", "f")
         relation = dict(zip(("src", "syscall", "dst"), triple))

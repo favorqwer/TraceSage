@@ -165,8 +165,8 @@ def main() -> None:
     for idx, sc in enumerate(scenarios, start=1):
         ts = time.perf_counter()
         (raw, dag, pgt, pl), reused = _load_phase1_inputs(
-            baseline_events_path(sc), REPO_ROOT / "groundtruth" / f"{sc}.path_gt.json",
-            REPO_ROOT / "groundtruth" / f"{sc}.groundtruth.json", cache_dir, code_id,
+            baseline_events_path(sc), REPO_ROOT / "groundtruth" / "sysdig" / "path" / f"{sc}.path_gt.json",
+            REPO_ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{sc}.groundtruth.json", cache_dir, code_id,
         )
         gc.collect()
         loaded.append((sc, raw, dag, pgt, pl))

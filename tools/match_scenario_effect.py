@@ -269,6 +269,6 @@ def run_scenario_evaluation(scenario_edges_csv: str, scenario_nodes_csv: str, gt
 if __name__ == "__main__":
     edges_csv = "output/parser-v2/2_SSH_Spray_Lateral_Exfiltration-r3/edges.csv"
     nodes_csv = "output/parser-v2/2_SSH_Spray_Lateral_Exfiltration-r3/nodes.csv"
-    gt_json = "groundtruth/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json"
+    gt_json = "groundtruth/sysdig/subgraph/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json"
     kg_path = "output/rule-kg/canonical_benign_kg.json"
     run_scenario_evaluation(edges_csv, nodes_csv, gt_json, kg_path)

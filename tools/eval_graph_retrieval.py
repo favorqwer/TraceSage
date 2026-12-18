@@ -62,7 +62,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", default="7_DB_Bruteforce_Datawipe")
     ap.add_argument("--fold-dir", default=str(ROOT / "output/provenance-baseline/distill/fold-libraries"))
-    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth"))
+    ap.add_argument("--gt-dir", default=str(ROOT / "groundtruth" / "sysdig" / "subgraph"))
     ap.add_argument("--database", default=DEFAULT_DATABASE)
     ap.add_argument("--limit", type=int, default=10)
     ap.add_argument("--out", default="")

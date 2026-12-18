@@ -1,0 +1,258 @@
+{
+  "scenario": "E5_THEIA_1_20190510_SSH",
+  "poi": {
+    "event_id": 18908511,
+    "rel": "p2n",
+    "rel_full": "ProcessToNetwork",
+    "syscall": "connect",
+    "action": "connect",
+    "start_ns": 1557512545462636177,
+    "end_ns": 1557512545462636177,
+    "result": 0,
+    "bytes": 0,
+    "effect": "success",
+    "src_vid": 3755,
+    "dst_vid": 9188,
+    "src_kind": "Process",
+    "src_key": "37345038-89F2-5899-8FD2-B6D0844A7DBF||445961|1557512545393081738|E4113684-675F-514F-8D38-9EB04F01B0F8",
+    "dst_kind": "Network",
+    "dst_key": "128.55.12.110:59044->128.55.12.118:22",
+    "src_host": "37345038-89F2-5899-8FD2-B6D0844A7DBF",
+    "dst_host": "37345038-89F2-5899-8FD2-B6D0844A7DBF",
+    "src_file_type": null,
+    "dst_file_type": null,
+    "extra_off": 0,
+    "payload_b64": null,
+    "to_path": null,
+    "mode": null,
+    "bytes_known": true,
+    "time_kind": "point"
+  },
+  "graph": "output/parser-v2/E5_THEIA_1_20190510_SSH.tsg",
+  "attack_path": [
+    {
+      "id": "H1",
+      "phase": "H1 来自 CADETS 1 的 SSH 会话",
+      "edges": [
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "sendto",
+          "dst": "128.55.12.110:22->128.55.12.51:14105",
+          "event_ids": [
+            18539175
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/usr/sbin/sshd",
+          "event_ids": [
+            18549232
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/usr/sbin/sshd",
+          "event_ids": [
+            18549289
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "H1-1",
+          "direction": "src_to_dst",
+          "action": [
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "/usr/sbin/sshd"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:22->128.55.12.51:14105"
+            ]
+          }
+        },
+        {
+          "rule_id": "H1-2",
+          "direction": "src_to_dst",
+          "action": [
+            "recvfrom"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:22->128.55.12.51:14105"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "/usr/sbin/sshd"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "phase": "H2 查看目录和检查本机网络配置",
+      "edges": [
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/bin/bash",
+          "event_ids": [
+            18563375
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/bin/bash",
+          "event_ids": [
+            18618413
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "H3",
+      "phase": "H3 用 scp 将文件传给演练跳板机",
+      "edges": [
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/bin/bash",
+          "event_ids": [
+            18589640
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/bin/bash",
+          "syscall": "clone",
+          "dst": "/usr/bin/scp",
+          "event_ids": [
+            18589688
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/usr/bin/scp",
+          "syscall": "connect",
+          "dst": "128.55.12.110:40982->128.55.12.149:22",
+          "event_ids": [
+            18589828
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/home/admin/passwd",
+          "syscall": "read",
+          "dst": "/bin/bash",
+          "event_ids": [
+            18590140
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/bin/bash",
+          "syscall": "write",
+          "dst": "pipe:[08000000-9A81-1100-0000-000000000000]",
+          "event_ids": [
+            18590141
+          ],
+          "role": "required"
+        },
+        {
+          "src": "pipe:[08000000-9A81-1100-0000-000000000000]",
+          "syscall": "read",
+          "dst": "/usr/bin/scp",
+          "event_ids": [
+            18590150
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "H3-1",
+          "direction": "src_to_dst",
+          "action": [
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "/usr/bin/scp"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:40982->128.55.12.149:22"
+            ]
+          }
+        },
+        {
+          "rule_id": "H3-2",
+          "direction": "src_to_dst",
+          "action": [
+            "recvfrom"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:40982->128.55.12.149:22"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "/usr/bin/scp"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "H4",
+      "phase": "H4 同一会话向 TRACE 2 发起 SSH",
+      "edges": [
+        {
+          "src": "/usr/sbin/sshd",
+          "syscall": "clone",
+          "dst": "/bin/bash",
+          "event_ids": [
+            18908286
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/bin/bash",
+          "syscall": "connect",
+          "dst": "128.55.12.110:59044->128.55.12.118:22",
+          "event_ids": [
+            18908511
+          ],
+          "role": "POI",
+          "required_event_id": 18908511
+        }
+      ],
+      "rules": []
+    }
+  ]
+}

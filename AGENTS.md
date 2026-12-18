@@ -73,7 +73,12 @@ TraceSage/
 ├── requirements.txt          # Python 依赖清单
 ├── .env                      # 数据库连接环境配置
 ├── attack/data/              # 各攻击场景 capture.scap 原始二进制捕获
-├── groundtruth/              # 人工标注：子图级 *.groundtruth.json、路径级 *.path_gt.json
+├── groundtruth/              # 人工标注，按数据集分目录
+│   ├── sysdig/               # 10 个自建场景
+│   │   ├── subgraph/         # 子图级 GT：*.groundtruth.json
+│   │   └── path/             # 路径级 GT：*.path_gt.json
+│   ├── darpa-e3/             # DARPA E3 图事件三元组 GT（5 份）
+│   └── darpa-e5/             # DARPA E5 图事件三元组 GT（4 份）
 ├── docs/                     # 图模型公理、攻击清单等设计文档
 │   └── agents/               # agent 操作契约：图模型、测试手册、评分口径
 ├── gt-annotator/             # groundtruth 标注与校验工具

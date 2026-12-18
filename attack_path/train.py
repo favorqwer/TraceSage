@@ -111,14 +111,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--path-gt-dir",
         type=Path,
-        default=REPO_ROOT / "groundtruth",
-        help="路径级标注目录（默认 groundtruth/）",
+        default=REPO_ROOT / "groundtruth" / "sysdig" / "path",
+        help="路径级标注目录（默认 groundtruth/sysdig/path/）",
     )
     parser.add_argument(
         "--subgraph-gt-dir",
         type=Path,
-        default=REPO_ROOT / "groundtruth",
-        help="子图级标注目录（默认 groundtruth/）",
+        default=REPO_ROOT / "groundtruth" / "sysdig" / "subgraph",
+        help="子图级标注目录（默认 groundtruth/sysdig/subgraph/）",
     )
     return parser
 

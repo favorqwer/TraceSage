@@ -169,7 +169,7 @@ class TestPathGTValidator(unittest.TestCase):
         self.assertTrue(rep.passed, rep.errors)
 
     def test_all_10_formal_path_gt_files_load_cleanly(self) -> None:
-        gt_dir = Path(__file__).resolve().parents[2] / "groundtruth"
+        gt_dir = Path(__file__).resolve().parents[2] / "groundtruth" / "sysdig" / "path"
         files = sorted(gt_dir.glob("*.path_gt.json"))
         self.assertEqual(len(files), 10)
         for fp in files:

@@ -1,6 +1,6 @@
 """研究点二路径级标准答案（Path GT）数据结构与 JSON 读写。
 
-独立于研究点一子图标准答案（groundtruth/*.groundtruth.json），不记录版本号与 state_carry 边，
+独立于研究点一子图标准答案（groundtruth/sysdig/subgraph/*.groundtruth.json），不记录版本号与 state_carry 边，
 仅记录操作系统真实审计事件序列与同质批量平行边规则。
 """
 from __future__ import annotations

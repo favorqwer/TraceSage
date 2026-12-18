@@ -24,70 +24,70 @@ SCENARIOS = [
         "id": 1,
         "name": "1_Web_Exploit_Ransomware",
         "dir": "output/parser-v2/1_Web_Exploit_Ransomware-r3",
-        "gt": "groundtruth/1_Web_Exploit_Ransomware.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json",
         "desc": "Web 漏洞渗透与勒索文件加密"
     },
     {
         "id": 2,
         "name": "2_SSH_Spray_Lateral_Exfiltration",
         "dir": "output/parser-v2/2_SSH_Spray_Lateral_Exfiltration-r3",
-        "gt": "groundtruth/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json",
         "desc": "SSH 弱口令喷洒与凭证横向外传"
     },
     {
         "id": 3,
         "name": "3_Phishing_Beacon_Cryptomining",
         "dir": "output/parser-v2/3_Phishing_Beacon_Cryptomining-r3",
-        "gt": "groundtruth/3_Phishing_Beacon_Cryptomining.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/3_Phishing_Beacon_Cryptomining.groundtruth.json",
         "desc": "钓鱼载荷执行、C2 通联与挖矿木马"
     },
     {
         "id": 4,
         "name": "4_Repo_Poisoning_Backdoor",
         "dir": "output/parser-v2/4_Repo_Poisoning_Backdoor-r3",
-        "gt": "groundtruth/4_Repo_Poisoning_Backdoor.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/4_Repo_Poisoning_Backdoor.groundtruth.json",
         "desc": "代码仓库投毒与编译构建后门"
     },
     {
         "id": 5,
         "name": "5_Exposed_Service_Pivot",
         "dir": "output/parser-v2/5_Exposed_Service_Pivot-r3",
-        "gt": "groundtruth/5_Exposed_Service_Pivot.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/5_Exposed_Service_Pivot.groundtruth.json",
         "desc": "暴露服务提权与内网穿透枢纽"
     },
     {
         "id": 6,
         "name": "6_Web_SQLi_Data_Exfiltration",
         "dir": "output/parser-v2/6_Web_SQLi_Data_Exfiltration-r3",
-        "gt": "groundtruth/6_Web_SQLi_Data_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/6_Web_SQLi_Data_Exfiltration.groundtruth.json",
         "desc": "Web SQL 注入与数据库核心表外传"
     },
     {
         "id": 7,
         "name": "7_DB_BruteForce_DataWipe",
         "dir": "output/parser-v2/7_DB_BruteForce_DataWipe-r3",
-        "gt": "groundtruth/7_DB_Bruteforce_Datawipe.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/7_DB_Bruteforce_Datawipe.groundtruth.json",
         "desc": "数据库暴力破解与恶意删库破坏"
     },
     {
         "id": 8,
         "name": "8_FTP_WeakCreds_WebShell_Exfiltration",
         "dir": "output/parser-v2/8_FTP_WeakCreds_WebShell_Exfiltration-r3",
-        "gt": "groundtruth/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json",
         "desc": "FTP 弱口令 WebShell 投递与核心数据打包"
     },
     {
         "id": 9,
         "name": "9_Site_Defacement",
         "dir": "output/parser-v2/9_Site_Defacement",
-        "gt": "groundtruth/9_Site_Defacement.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/9_Site_Defacement.groundtruth.json",
         "desc": "Web 站点篡改与文件替换"
     },
     {
         "id": 10,
         "name": "10_Tomcat_Weakcreds_DNS_Exfiltration",
         "dir": "output/parser-v2/10_Tomcat_Weakcreds_DNS_Exfiltration-r3",
-        "gt": "groundtruth/10_Tomcat_Weakcreds_DNS_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/10_Tomcat_Weakcreds_DNS_Exfiltration.groundtruth.json",
         "desc": "Tomcat 弱口令部署与 DNS 隧道隐蔽外传"
     }
 ]

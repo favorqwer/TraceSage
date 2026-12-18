@@ -24,43 +24,43 @@ M2_REPO = Path(os.environ.get("M2_REPO") or (Path.home() / ".m2" / "repository")
 SCENARIOS = {
     "1_Web_Exploit_Ransomware": {
         "poi_args": ["--poi-file", "/srv/data/README_RESTORE.txt", "--poi-optype", "write"],
-        "gt": "groundtruth/1_Web_Exploit_Ransomware.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json",
     },
     "2_SSH_Spray_Lateral_Exfiltration": {
         "poi_args": ["--poi-endpoints", "100.116.135.31:45794->100.86.108.4:22", "--poi-optype", "write"],
-        "gt": "groundtruth/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/2_SSH_Spray_Lateral_Exfiltration.groundtruth.json",
     },
     "3_Phishing_Beacon_Cryptomining": {
         "poi_args": ["--poi-endpoints", "100.86.108.4:59062->100.84.151.2:8080", "--poi-optype", "sendto"],
-        "gt": "groundtruth/3_Phishing_Beacon_Cryptomining.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/3_Phishing_Beacon_Cryptomining.groundtruth.json",
     },
     "4_Repo_Poisoning_Backdoor": {
         "poi_args": ["--poi-endpoints", "100.74.213.15:53648->100.86.108.4:22", "--poi-optype", "write"],
-        "gt": "groundtruth/4_Repo_Poisoning_Backdoor.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/4_Repo_Poisoning_Backdoor.groundtruth.json",
     },
     "5_Exposed_Service_Pivot": {
         "poi_args": ["--poi-endpoints", "100.86.108.4:52972->100.116.135.31:6379", "--poi-optype", "write"],
-        "gt": "groundtruth/5_Exposed_Service_Pivot.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/5_Exposed_Service_Pivot.groundtruth.json",
     },
     "6_Web_SQLi_Data_Exfiltration": {
         "poi_args": ["--poi-endpoints", "100.74.213.15:40316->100.86.108.4:80", "--poi-optype", "write"],
-        "gt": "groundtruth/6_Web_SQLi_Data_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/6_Web_SQLi_Data_Exfiltration.groundtruth.json",
     },
     "7_DB_Bruteforce_Datawipe": {
         "poi_args": ["--poi-file", "/srv/bizapp/logs/bizapp-sync.log", "--poi-optype", "unlink"],
-        "gt": "groundtruth/7_DB_Bruteforce_Datawipe.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/7_DB_Bruteforce_Datawipe.groundtruth.json",
     },
     "8_FTP_WeakCreds_WebShell_Exfiltration": {
         "poi_args": ["--poi-endpoints", "100.86.108.4:48182->100.74.213.15:8888", "--poi-optype", "sendto"],
-        "gt": "groundtruth/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json",
     },
     "9_Site_Defacement": {
         "poi_args": ["--poi-endpoints", "192.168.122.128:50418->192.168.122.129:8081", "--poi-optype", "sendfile"],
-        "gt": "groundtruth/9_Site_Defacement.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/9_Site_Defacement.groundtruth.json",
     },
     "10_Tomcat_Weakcreds_DNS_Exfiltration": {
         "poi_args": ["--poi-endpoints", "100.74.213.15:48370->100.86.108.4:8080", "--poi-optype", "write"],
-        "gt": "groundtruth/10_Tomcat_Weakcreds_DNS_Exfiltration.groundtruth.json",
+        "gt": "groundtruth/sysdig/subgraph/10_Tomcat_Weakcreds_DNS_Exfiltration.groundtruth.json",
     },
 }
 
@@ -94,10 +94,10 @@ def ensure_compiled(build_classes):
                     "-cp", CP, f"@{source_list}"], cwd=ENGINE, check=True, timeout=120)
 
 
-def run_engine(scenario_name, out_dir, poi_args, build_classes, timeout):
+def run_engine(scenario_name, out_dir, poi_args, build_classes, timeout, *, tsg_path=None):
     out_dir_path = Path(out_dir)
     out_dir_path.mkdir(parents=True, exist_ok=True)
-    tsg_path = (tsg_dir(ROOT) / f"{scenario_name}.tsg").resolve()
+    tsg_path = Path(tsg_path or (tsg_dir(ROOT) / f"{scenario_name}.tsg")).resolve()
     if not tsg_path.is_file():
         raise FileNotFoundError(f"TSG 索引文件不存在：{tsg_path}")
 

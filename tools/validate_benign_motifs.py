@@ -171,7 +171,7 @@ def test_attack_specificity(matcher: BenignMotifMatcher, gt_json: str) -> Dict[s
 def main():
     matcher = BenignMotifMatcher("output/rule-kg/canonical_benign_kg.json")
     benign_csv = "output/parser-v2/0_Benign_Baseline-v1/edges.csv"
-    attack_gt = "groundtruth/1_Web_Exploit_Ransomware.groundtruth.json"
+    attack_gt = "groundtruth/sysdig/subgraph/1_Web_Exploit_Ransomware.groundtruth.json"
 
     cov_res = test_benign_coverage(matcher, benign_csv, sample_size=2000)
     spec_res = test_attack_specificity(matcher, attack_gt)

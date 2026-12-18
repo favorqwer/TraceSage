@@ -34,7 +34,7 @@ python tools/verify_baseline.py --run-dir output/attack-graph-runs/<运行编号
 
 ## 场景测试标准流程
 
-用户触发测试时，直接在项目虚拟环境下运行对应系统的入口脚本。场景名以 `groundtruth/<场景全名>.groundtruth.json` 的文件名为准（大小写敏感）；`attack/data/<序号>/` 下的 `.jsonl` 文件名只作历史备份，不得作为 `--scenario` 的取值依据。
+用户触发测试时，直接在项目虚拟环境下运行对应系统的入口脚本。场景名以 `groundtruth/sysdig/subgraph/<场景全名>.groundtruth.json` 的文件名为准（大小写敏感）；`attack/data/<序号>/` 下的 `.jsonl` 文件名只作历史备份，不得作为 `--scenario` 的取值依据。
 
 **图数据流式构建（默认直出 `.tsg` 单文件索引）：**
 ```bash
@@ -99,13 +99,13 @@ POI 参数没有默认值，从 `attack_graph/config/scenarios.json` 的 `poi` �
 引擎 `baseline.json`：
 ```bash
 python tools/score_graph_product.py output/engine-runs/<场景全名>/baseline.json \
-  --gt groundtruth/<场景全名>.groundtruth.json
+  --gt groundtruth/sysdig/subgraph/<场景全名>.groundtruth.json
 ```
 
 `attack_graph` / `provenance` / 智能体报告（优先使用 `output/parser-v2/<场景全名>.tsg` 判定端点类别，零 Neo4j）：
 ```bash
 python tools/score_report_product.py --report output/attack-graph-runs/<运行编号>/<场景全名>.json \
-  --gt groundtruth/<场景全名>.groundtruth.json
+  --gt groundtruth/sysdig/subgraph/<场景全名>.groundtruth.json
 ```
 
 - 第一段直接给出实测数据结果（召回率、查准率、确认边数、耗时与模型调用次数）。

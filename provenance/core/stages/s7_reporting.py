@@ -74,7 +74,7 @@ def run(
     save_report(report, ctx.out_path)
 
     # 官方评分
-    gt_path = str(cfg.REPO_ROOT / f"groundtruth/{ctx.scenario}.groundtruth.json")
+    gt_path = str(cfg.REPO_ROOT / f"groundtruth/sysdig/subgraph/{ctx.scenario}.groundtruth.json")
     ev = scorer.evaluate(ctx.out_path, gt_path, scenario=ctx.scenario)
 
     recall_pct = ev["recall"] * 100

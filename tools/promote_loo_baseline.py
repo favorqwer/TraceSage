@@ -178,7 +178,7 @@ def unex_metrics(data, modes) -> dict:
             tr.write_text(json.dumps({"scenario": sc, "edges": rep.get("unexcluded") or []},
                                      ensure_ascii=False), encoding="utf-8")
             subprocess.run([sys.executable, str(EVAL), "--report", str(tr),
-                            "--gt", str(REPO / "groundtruth" / f"{sc}.groundtruth.json"),
+                            "--gt", str(REPO / "groundtruth" / "sysdig" / "subgraph" / f"{sc}.groundtruth.json"),
                             "--json-out", str(to)],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             r = load_json(to)["scenarios"][0]

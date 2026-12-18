@@ -1,0 +1,190 @@
+{
+  "scenario": "E5_TRACE_2_20190514_Firefox",
+  "poi": {
+    "event_id": 5759114,
+    "rel": "p2n",
+    "rel_full": "ProcessToNetwork",
+    "syscall": "sendto",
+    "action": "send",
+    "start_ns": 1557843746706000000,
+    "end_ns": 1557843746706000000,
+    "result": null,
+    "bytes": 27,
+    "effect": "",
+    "src_vid": 11891,
+    "dst_vid": 30529,
+    "src_kind": "Process",
+    "src_key": "DF4AF963-C31C-DAFC-B5C6-D86F33322775||4987|1557843746706000000|61D3C674-DDB8-9CCE-DCF2-DA9BD89D190B",
+    "dst_kind": "Network",
+    "dst_key": "128.55.12.118:41102->69.155.209.87:80",
+    "src_host": "DF4AF963-C31C-DAFC-B5C6-D86F33322775",
+    "dst_host": "DF4AF963-C31C-DAFC-B5C6-D86F33322775",
+    "src_file_type": null,
+    "dst_file_type": null,
+    "extra_off": 0,
+    "payload_b64": null,
+    "to_path": null,
+    "mode": null,
+    "bytes_known": true,
+    "time_kind": "point"
+  },
+  "graph": "output/parser-v2/E5_TRACE_2_20190514_Firefox.tsg",
+  "attack_path": [
+    {
+      "id": "F1",
+      "phase": "F1 Firefox 建立两条报告所列的对外连接",
+      "edges": [
+        {
+          "src": "firefox",
+          "syscall": "connect",
+          "dst": "128.55.12.118:52012->35.106.122.76:80",
+          "event_ids": [
+            5191693
+          ],
+          "role": "required"
+        },
+        {
+          "src": "firefox",
+          "syscall": "connect",
+          "dst": "128.55.12.118:39746->69.155.209.87:80",
+          "event_ids": [
+            5192766
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "F1-1",
+          "direction": "either",
+          "action": [
+            "recvfrom",
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.118:52012->35.106.122.76:80"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "firefox"
+            ]
+          }
+        },
+        {
+          "rule_id": "F1-2",
+          "direction": "either",
+          "action": [
+            "recvfrom",
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.118:39746->69.155.209.87:80"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "firefox"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "phase": "F4 sshd 建立后续控制连接并通信",
+      "edges": [
+        {
+          "src": "sshd",
+          "syscall": "connect",
+          "dst": "128.55.12.118:41102->69.155.209.87:80",
+          "event_ids": [
+            5644808
+          ],
+          "role": "required"
+        },
+        {
+          "src": "sshd",
+          "syscall": "clone",
+          "dst": "sshd",
+          "event_ids": [
+            5644838
+          ],
+          "role": "required"
+        },
+        {
+          "src": "sshd",
+          "syscall": "clone",
+          "dst": "sshd",
+          "event_ids": [
+            5758180
+          ],
+          "role": "required"
+        },
+        {
+          "src": "sshd",
+          "syscall": "clone",
+          "dst": "sshd",
+          "event_ids": [
+            5759109
+          ],
+          "role": "required"
+        },
+        {
+          "src": "sshd",
+          "syscall": "sendto",
+          "dst": "128.55.12.118:41102->69.155.209.87:80",
+          "event_ids": [
+            5759114
+          ],
+          "role": "POI",
+          "required_event_id": 5759114
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "F4-1",
+          "direction": "either",
+          "action": [
+            "recvfrom",
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.118:41102->69.155.209.87:80"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "sshd"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "phase": "F5 sshd 线程只读映射 /etc/passwd",
+      "edges": [
+        {
+          "src": "/etc/passwd",
+          "syscall": "mmap",
+          "dst": "sshd",
+          "event_ids": [
+            5759111
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    }
+  ]
+}

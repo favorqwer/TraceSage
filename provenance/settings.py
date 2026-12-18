@@ -34,7 +34,7 @@ LOG_DIR = WORK_DIR / "logs"
 L1_INDEX_DIR = WORK_DIR / "l1-index"
 
 def groundtruth_dir() -> Path:
-    return REPO_ROOT / "groundtruth"
+    return REPO_ROOT / "groundtruth" / "sysdig" / "subgraph"
 
 def fold_library_dir() -> Path:
     return REPO_ROOT / "output" / "provenance-baseline" / "distill" / "fold-libraries"

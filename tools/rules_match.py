@@ -330,8 +330,8 @@ def _credentials():
 
 
 def gt_path(scenario, gt_dir=None):
-    """GT 文件路径：先在 gt_dir（缺省 groundtruth/）里找；找不到就回退 tmp/gt/backup-old/。"""
-    base = Path(gt_dir) if gt_dir else ROOT / "groundtruth"
+    """GT 文件路径：先在 gt_dir（缺省 groundtruth/sysdig/subgraph/）里找；找不到就回退 tmp/gt/backup-old/。"""
+    base = Path(gt_dir) if gt_dir else ROOT / "groundtruth" / "sysdig" / "subgraph"
     path = base / f"{scenario}.groundtruth.json"
     if path.exists():
         return path
@@ -359,7 +359,7 @@ def scenario_database(scenario):
 # --------------------------------------------------------------------------- 评分
 
 
-def evaluate_report(gt_triples, rules, report_triples, kinds=None):
+def evaluate_report(gt_triples, rules, report_triples, kinds=None, *, event_ids_by_triplet=None):
     """按标注步骤计算召回，按 (src, syscall, dst) 计算查准。
 
     标注行在三元组后携带阶段，报告行可在三元组后携带本条记录的属性。
@@ -372,7 +372,9 @@ def evaluate_report(gt_triples, rules, report_triples, kinds=None):
 
     must_hits, must_misses = [], []
     for step in gt_triples:
-        (must_hits if tuple(step[:3]) in report_records else must_misses).append(step)
+        key = tuple(step[:3])
+        exact_hit = len(step) == 4 or step[4] in (event_ids_by_triplet or {}).get(key, ())
+        (must_hits if key in report_records and exact_hit else must_misses).append(step)
 
     rule_hits, rule_misses = [], []
     edge_rule_hits = set()

@@ -708,7 +708,7 @@ def _sha256_file(path: Path) -> str:
 def fingerprint(train_scenarios: Iterable[str]) -> Dict[str, Any]:
     gt: Dict[str, str] = {}
     for sc in sorted(train_scenarios):
-        path = REPO_ROOT / "groundtruth" / f"{sc}.groundtruth.json"
+        path = REPO_ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{sc}.groundtruth.json"
         if not path.is_file():
             raise RuntimeError(f"场景标准答案缺失，无法校验规则库：{path}")
         gt[sc] = _sha256_file(path)

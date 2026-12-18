@@ -21,7 +21,7 @@ from rag.neo4j_kg import DEFAULT_DATABASE, RuleKGStore  # noqa: E402
 
 
 def load_cases(scenario: str) -> Dict[str, Dict[str, Any]]:
-    gt_path = ROOT / "groundtruth" / f"{scenario}.groundtruth.json"
+    gt_path = ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json"
     if not gt_path.is_file():
         return {scenario: {"description": "", "attack_phases": []}}
     gt = json.loads(gt_path.read_text(encoding="utf-8"))

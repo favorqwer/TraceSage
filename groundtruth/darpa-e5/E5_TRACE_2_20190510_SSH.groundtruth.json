@@ -1,0 +1,201 @@
+{
+  "scenario": "E5_TRACE_2_20190510_SSH",
+  "poi": {
+    "event_id": 4533241,
+    "rel": "p2p",
+    "rel_full": "ProcessToProcess",
+    "syscall": "execve",
+    "action": "exec",
+    "start_ns": 1557515404354000000,
+    "end_ns": 1557515404354000000,
+    "result": null,
+    "bytes": 0,
+    "effect": "",
+    "src_vid": 5912,
+    "dst_vid": 5911,
+    "src_kind": "Process",
+    "src_key": "DF4AF963-C31C-DAFC-B5C6-D86F33322775||13837|1557515404354000000|E8ECF6AA-9A86-135D-431C-21651C1F7573",
+    "dst_kind": "Process",
+    "dst_key": "DF4AF963-C31C-DAFC-B5C6-D86F33322775||13837|1557515404354000000|94837B81-5D8C-6B58-AF4F-9F95DFBD29F2",
+    "src_host": "DF4AF963-C31C-DAFC-B5C6-D86F33322775",
+    "dst_host": "DF4AF963-C31C-DAFC-B5C6-D86F33322775",
+    "src_file_type": null,
+    "dst_file_type": null,
+    "extra_off": 0,
+    "payload_b64": null,
+    "to_path": null,
+    "mode": null,
+    "bytes_known": false,
+    "time_kind": "point"
+  },
+  "graph": "output/parser-v2/E5_TRACE_2_20190510_SSH.tsg",
+  "attack_path": [
+    {
+      "id": "S2",
+      "phase": "S2 同一会话启动 scp 并连接文件接收端",
+      "edges": [
+        {
+          "src": "bash",
+          "syscall": "clone",
+          "dst": "bash",
+          "event_ids": [
+            1603620
+          ],
+          "role": "required"
+        },
+        {
+          "src": "bash",
+          "syscall": "execve",
+          "dst": "scp",
+          "event_ids": [
+            1603628
+          ],
+          "role": "required"
+        },
+        {
+          "src": "scp",
+          "syscall": "clone",
+          "dst": "scp",
+          "event_ids": [
+            1603691
+          ],
+          "role": "required"
+        },
+        {
+          "src": "scp",
+          "syscall": "execve",
+          "dst": "ssh",
+          "event_ids": [
+            1603700
+          ],
+          "role": "required"
+        },
+        {
+          "src": "ssh",
+          "syscall": "connect",
+          "dst": "128.55.12.118:60696->128.55.12.149:22",
+          "event_ids": [
+            1603810
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "S3",
+      "phase": "S3 读取本机文件并经该 SSH 连接传输",
+      "edges": [
+        {
+          "src": "/home/admin/passwd",
+          "syscall": "read",
+          "dst": "scp",
+          "event_ids": [
+            1606272
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "S3-1",
+          "direction": "src_to_dst",
+          "action": [
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "ssh"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "128.55.12.118:60696->128.55.12.149:22"
+            ]
+          }
+        },
+        {
+          "rule_id": "S3-2",
+          "direction": "src_to_dst",
+          "action": [
+            "recvfrom"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.118:60696->128.55.12.149:22"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "ssh"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S4",
+      "phase": "S4 同一会话查看本机网络配置",
+      "edges": [
+        {
+          "src": "bash",
+          "syscall": "clone",
+          "dst": "bash",
+          "event_ids": [
+            2518712
+          ],
+          "role": "required"
+        },
+        {
+          "src": "bash",
+          "syscall": "execve",
+          "dst": "ifconfig",
+          "event_ids": [
+            2518720
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "S5",
+      "phase": "S5 同一会话执行 cat /etc/hosts",
+      "edges": [
+        {
+          "src": "bash",
+          "syscall": "clone",
+          "dst": "bash",
+          "event_ids": [
+            4533233
+          ],
+          "role": "required"
+        },
+        {
+          "src": "bash",
+          "syscall": "execve",
+          "dst": "cat",
+          "event_ids": [
+            4533241
+          ],
+          "role": "POI",
+          "required_event_id": 4533241
+        },
+        {
+          "src": "/etc/hosts",
+          "syscall": "read",
+          "dst": "cat",
+          "event_ids": [
+            4533261
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    }
+  ]
+}

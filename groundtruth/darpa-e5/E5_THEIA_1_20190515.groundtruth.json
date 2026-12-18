@@ -1,0 +1,149 @@
+{
+  "scenario": "E5_THEIA_1_20190515",
+  "poi": {
+    "event_id": 12380745,
+    "rel": "p2n",
+    "rel_full": "ProcessToNetwork",
+    "syscall": "sendto",
+    "action": "send",
+    "start_ns": 1557946827633522493,
+    "end_ns": 1557946827633522493,
+    "result": 938,
+    "bytes": 938,
+    "effect": "success",
+    "src_vid": 2799,
+    "dst_vid": 7257,
+    "src_kind": "Process",
+    "src_key": "37345038-89F2-5899-8FD2-B6D0844A7DBF||536835|1557946827625253931|4B0F1E8B-633B-55E5-9CE6-3C3013BCFC97",
+    "dst_kind": "Network",
+    "dst_key": "128.55.12.110:40837->208.203.20.42:80",
+    "src_host": "37345038-89F2-5899-8FD2-B6D0844A7DBF",
+    "dst_host": "37345038-89F2-5899-8FD2-B6D0844A7DBF",
+    "src_file_type": null,
+    "dst_file_type": null,
+    "extra_off": 0,
+    "payload_b64": null,
+    "to_path": null,
+    "mode": null,
+    "bytes_known": true,
+    "time_kind": "point"
+  },
+  "graph": "output/parser-v2/E5_THEIA_1_20190515.tsg",
+  "attack_path": [
+    {
+      "id": "T1",
+      "phase": "T1 Firefox 建立对外控制连接",
+      "edges": [
+        {
+          "src": "/usr/local/lib/firefox-54.0.1/firefox",
+          "syscall": "connect",
+          "dst": "128.55.12.110:40837->208.203.20.42:80",
+          "event_ids": [
+            11965823
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "T2",
+      "phase": "T2 两次写入并尝试执行 /run/shm/lc",
+      "edges": [
+        {
+          "src": "/usr/local/lib/firefox-54.0.1/firefox",
+          "syscall": "write",
+          "dst": "/run/shm/lc",
+          "event_ids": [
+            12177196
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/run/shm/lc",
+          "syscall": "execve",
+          "dst": "/usr/local/lib/firefox-54.0.1/firefox",
+          "event_ids": [
+            12177280
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/usr/local/lib/firefox-54.0.1/firefox",
+          "syscall": "write",
+          "dst": "/run/shm/lc",
+          "event_ids": [
+            12297221
+          ],
+          "role": "required"
+        },
+        {
+          "src": "/run/shm/lc",
+          "syscall": "execve",
+          "dst": "/usr/local/lib/firefox-54.0.1/firefox",
+          "event_ids": [
+            12297333
+          ],
+          "role": "required"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "T4",
+      "phase": "T4 关联控制连接上的通信及调查起点",
+      "edges": [
+        {
+          "src": "/usr/local/lib/firefox-54.0.1/firefox",
+          "syscall": "sendto",
+          "dst": "128.55.12.110:40837->208.203.20.42:80",
+          "event_ids": [
+            12380745
+          ],
+          "role": "POI",
+          "required_event_id": 12380745
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "T4-1",
+          "direction": "src_to_dst",
+          "action": [
+            "sendto"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "/usr/local/lib/firefox-54.0.1/firefox"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:40837->208.203.20.42:80"
+            ]
+          }
+        },
+        {
+          "rule_id": "T4-2",
+          "direction": "src_to_dst",
+          "action": [
+            "recvfrom"
+          ],
+          "source": {
+            "match": "in",
+            "values": [
+              "128.55.12.110:40837->208.203.20.42:80"
+            ]
+          },
+          "target": {
+            "match": "in",
+            "values": [
+              "/usr/local/lib/firefox-54.0.1/firefox"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
