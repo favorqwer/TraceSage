@@ -5,6 +5,16 @@
 
 导入 DARPA CDM 到 TSG 时，`cdm_main.py --sink tsg --subject-uuid-identity` 可用原始 Subject UUID 区分 PID 和起始时刻相同的进程版本。运行报告的 `process_identity` 为 `cdm-subject-uuid`。原始 PID、起始时刻和事件时间均保留。
 
+E3 的 CDM18 文本归档使用 `--archive`。E5 的 CDM20 使用 `--avro`，每个 `.bin.*.gz` 分卷传一次，按原始分卷顺序排列。前序分卷可提供窗口内事件引用的对象定义。E5 输入按单主机验证，解码依赖 `fastavro`，直接读取分卷内的 Avro 格式定义。
+
+E5 写图时使用 `--sink tsg --tsg-out <新文件.tsg> --subject-uuid-identity --event-log`。`events.csv` 的 `member` 是原始分卷名，`line_no` 是从 1 开始的 Avro 记录序号。报告列出全部输入分卷和图读取字段中的无效 UTF-8 省略计数。
+
+TRACE 原始分卷缺少进程定义时，可选 `--recover-avro-subjects`。导入会先核对原始进程创建事件与子进程定义中的父编号和原始 UUID，再按原顺序建图。恢复的进程只填写原始编号，出生时刻为 `0`（未知）。`report.json` 的 `observed_subjects` 保留每项恢复所用的两条原始记录位置。`EVENT_MODIFY_PROCESS` 中明确记录为 `ptrace` 的进程操作使用已有的 `ProcessToProcess:ptrace`，结果缺失时保留未知。
+
+THEIA 的 CDM20 原始 `EVENT_OTHER` 明确标为 `pipe` 时，可为同一 UUID 的无路径文件对象建立 `pipe:[UUID]` 顶点。后续读写分别关联该顶点，原始 `Event.size` 保留为观察字节数。没有管道创建记录的无路径对象沿用原规则。
+
+DARPA CDM 的 `Event.size` 表示数据类事件观测到的字节数。返回值缺失时，TSG 分别读取已知字节数、空的返回值和未知的成败。实测 `0` 字节与字节数缺失可通过 `bytes_known` 区分。图元数据 `event_time_kind=point` 表示边的两个时间坐标来自同一个观测时刻。历史 Neo4j 导入继续使用旧的 `result` 兼容口径。
+
 - 状态：可运行；242 个单测（含架构依赖方向测试与 `tests/test_process_links.py` 进程链路回归测试）。默认 **2 趟**：容器元数据预扫 + 主趟；已修复 `emitted_to_graph` 滞后补写 `clone`、晚到 `clone` 逆扫回接已退出 `unknown`/`clone_ppid` 前驱、`execve` 按 `ppid` 补建父子 `clone` 边以及子进程段继承父进程 `exe_path`。
 - 主趟 16 列：`%proc.exepath` 取完整可执行路径，`%evt.rawres` 取统一结果，
   `%evt.latency` 供配对校验，`%evt.buffer` 配 `-b` 取 base64 载荷；所有条件字段配 `*`，缺失输出 `<NA>`，不再整行消失。

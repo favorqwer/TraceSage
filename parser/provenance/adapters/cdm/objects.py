@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ...core.kinds import FileKind
 from . import decode as D
@@ -71,6 +71,7 @@ class FileRec:
     path: str = ""
     ftype: str = ""       # FileObject.type 原值
     filename: str = ""    # properties.map.filename（THEIA 用这个键装路径）
+    native_pipe: bool = False  # 同一 UUID 有明确的 THEIA pipe 创建记录
 
 
 @dataclass(slots=True)
@@ -159,6 +160,7 @@ class ObjectIndex:
         self.files: dict[str, FileRec] = {}
         self.nets: dict[str, NetRec] = {}
         self.principals: dict[str, tuple[str, str]] = {}
+        self.observed_pipes: dict[str, int] = {}
         # uuid 的 64 位截断 -> 类别码。只为把「客体查不到」拆成
         # 「无名对象（memory/srcsink/pipe）」与「真的索引里没有」，
         # 不参与建图。64 位对千万级条目的碰撞概率约 1e-6，只影响报告计数。
@@ -211,7 +213,7 @@ class ObjectIndex:
         return _UNNAMED_NAME.get(self.unnamed.get(int(uuid_value.replace("-", "")[:16], 16), 0), "")
 
     # -- 读取 ----------------------------------------------------------
-    def get(self, uuid_value: str):
+    def get(self, uuid_value: str, *, event_ns: int | None = None):
         """返回 ``("subject"|"file"|"net", 记录)``；查不到返回 None。"""
         if not uuid_value:
             return None
@@ -220,6 +222,9 @@ class ObjectIndex:
             return "subject", found
         found = self.files.get(uuid_value)
         if found is not None:
+            created_ns = self.observed_pipes.get(uuid_value)
+            if created_ns is not None and event_ns is not None and created_ns <= event_ns and not (found.path or found.filename):
+                return "file", replace(found, native_pipe=True)
             return "file", found
         found = self.nets.get(uuid_value)
         if found is not None:
@@ -257,5 +262,8 @@ def file_path_of(rec: FileRec) -> str:
     """File 的路径：``baseObject.properties.map.path`` 优先，其次 ``filename``。
 
     实测覆盖率：TRACE 873/873 用 ``path``，THEIA 1,968/1,983 用 ``filename``。
+    有明确创建记录的 THEIA 匿名管道使用同一对象的完整 UUID 作为图键。
     """
+    if rec.native_pipe:
+        return f"pipe:[{rec.uuid}]"
     return rec.path or rec.filename

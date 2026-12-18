@@ -146,8 +146,8 @@ class RunOrderTest(unittest.TestCase):
             graph.close()
             with TSGReader(output) as reader:
                 edge, = reader.find_edges_by_event_id(3)
-                self.assertEqual((edge.rel, edge.action, edge.start_ns, edge.end_ns),
-                                 ("p2p", "exec", BASE_NS, BASE_NS))
+                self.assertEqual((edge.rel, edge.action, edge.syscall, edge.start_ns, edge.end_ns),
+                                 ("p2p", "exec", "execve", BASE_NS, BASE_NS))
                 self.assertEqual(edge.src_key, f"{HOST}||21|{BASE_NS}|BEFORE")
                 self.assertEqual(edge.dst_key, f"{HOST}||21|{BASE_NS}|AFTER")
                 self.assertEqual(reader.parent_of_process(edge.dst_key), f"{HOST}||1|{BASE_NS}|PARENT-A")

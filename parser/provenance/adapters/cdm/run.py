@@ -1,4 +1,4 @@
-"""CDM18 管线编排：读 -> 解码 -> 索引 -> 派发 -> 结算 -> 产出 -> 报告。
+"""CDM 管线编排：读 -> 解码 -> 索引 -> 派发 -> 结算 -> 产出 -> 报告。
 
 为什么放在 adapters 而不是 runtime：架构依赖规则（tests/test_architecture.py）允许
 ``provenance.runtime`` 依赖 core/graph/runtime，而 ``provenance.adapters`` 只能依赖
@@ -22,12 +22,14 @@ from typing import Any, Protocol
 from ...core.graph import Outcome
 from ...core.kinds import Bucket
 from ...core.options import EmitOptions, GraphLimits
+from ...core.paths import normalize
 from . import decode as D
 from . import report as R
 from .archive import iter_lines
+from .avro import iter_avro, recover_trace_subjects
 from .emit import PATH_AUDIT, CdmEmitter, EventContext
 from .mapping import EventTable
-from .objects import ObjectIndex, parse_file, parse_netflow, parse_subject
+from .objects import FileRec, ObjectIndex, parse_file, parse_netflow, parse_subject
 
 #: 落 UNMAPPED 桶的 reason 前缀（表里 special=unmapped 的事件按事件类型记 reason）。
 UNMAPPED_REASONS = frozenset({
@@ -79,6 +81,21 @@ class CdmRunOptions:
     # 同一 host_id 上的多个时间窗追加到同一个库时，事件号必须全局不重叠：
     # Neo4j 关系唯一约束是 (event_id, action)，撞号会导致写库失败。
     event_id_base: int = 0
+    avro_archives: tuple[str, ...] = ()
+    recover_avro_subjects: bool = False
+
+
+def _input_records(options: CdmRunOptions, omissions: Counter[str]):
+    if options.avro_archives:
+        for index, member, ordinal, decoded, host in iter_avro(
+            options.avro_archives, options.time_from_ns, options.time_to_ns, omissions
+        ):
+            yield index, member, ordinal, decoded, host, 0
+        return
+    for index, member, line, raw in iter_lines(
+        options.archive, options.member_from, options.member_to, options.sort_members
+    ):
+        yield index, member, line, D.datum_of(raw), "", len(raw)
 
 
 def run_cdm(
@@ -97,6 +114,16 @@ def run_cdm(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     index = ObjectIndex()
+    restored_subjects = {}
+    if options.recover_avro_subjects:
+        if not options.avro_archives or not options.subject_uuid_identity:
+            raise ValueError("TRACE subject recovery needs native Avro and Subject UUID identity")
+        print("[context] 核对原始 TRACE 进程身份", flush=True)
+        restored, restored_subjects = recover_trace_subjects(
+            options.avro_archives, options.time_from_ns, options.time_to_ns
+        )
+        index.subjects.update(restored)
+        print(f"[context] 已核对 {len(restored)} 个缺失进程的原始身份", flush=True)
     emitter = CdmEmitter(options.host_id, index, emit_options,
                          subject_uuid_identity=options.subject_uuid_identity)
 
@@ -133,10 +160,13 @@ def run_cdm(
     first_ts = 0
     last_ts = 0
     markers: Counter[str] = Counter()
+    unicode_omissions: Counter[str] = Counter()
+    last_event_ts = None
+    event_order_monotonic = True
 
     # 成员物理顺序 != 逻辑序号时（实测 THEIA 归档是 .1, .10, .11, .12, .2 …），
     # 流内时间戳不单调。这里显式告警并写进报告，不靠使用方自己发现。
-    member_mode = "sorted" if options.sort_members else "tar"
+    member_mode = "avro-input-order" if options.avro_archives else ("sorted" if options.sort_members else "tar")
     member_order_monotonic = True
     last_member_index = -1
 
@@ -147,9 +177,7 @@ def run_cdm(
             reasons[reason] += 1
         events_settled += 1
 
-    for member_index, member_name, line_no, raw in iter_lines(
-        options.archive, options.member_from, options.member_to, options.sort_members
-    ):
+    for member_index, member_name, line_no, decoded, envelope_host, raw_size in _input_records(options, unicode_omissions):
         if member_index < last_member_index and member_order_monotonic:
             member_order_monotonic = False
             print(
@@ -159,8 +187,16 @@ def run_cdm(
             )
         last_member_index = max(last_member_index, member_index)
         records_total += 1
-        bytes_read += len(raw)
-        decoded = D.datum_of(raw)
+        bytes_read += raw_size
+        if envelope_host and not source_host:
+            source_host = envelope_host
+            emitter.set_source_host(source_host)
+        if options.avro_archives and records_total % 32768 == 0:
+            now = time.monotonic()
+            if now - last_progress >= max(1, options.progress_every_s):
+                last_progress = now
+                print(f"[progress] {member_name} record={line_no:,} total={records_total:,} "
+                      f"events={events_ingested:,} edges={edges_written:,}", flush=True)
         if decoded is None:
             bad_records += 1
             settle(Bucket.ABNORMAL, "record_decode_failed")
@@ -182,7 +218,7 @@ def run_cdm(
             continue
         if kind == "Host":
             host_name = D.text(body.get("hostName"))
-            source_host = D.text(body.get("uuid"))
+            source_host = envelope_host or D.text(body.get("uuid"))
             emitter.set_source_host(source_host)
             continue
         if kind in UNNAMED_RECORD_KINDS:
@@ -203,11 +239,19 @@ def run_cdm(
         # ---- 事件 ----------------------------------------------------
         event_id += 1
         ts_ns = D.number(body.get("timestampNanos")) or 0
-        uuid_text = D.text(body.get("uuid"))
-        etype = D.text(body.get("type"))
+        if options.avro_archives and last_event_ts is not None and ts_ns < last_event_ts:
+            event_order_monotonic = False
+        if options.avro_archives:
+            last_event_ts = ts_ns
         if ts_ns:
             first_ts = ts_ns if not first_ts else min(first_ts, ts_ns)
             last_ts = max(last_ts, ts_ns)
+        if (options.avro_archives and body.get("_theia_pipe_creation") and ts_ns
+                and (options.time_to_ns is None or ts_ns <= options.time_to_ns)):
+            pipe_uuid = D.uuid(body.get("predicateObject"))
+            result = D.number(D.mapping(body.get("properties")).get("rc"))
+            if pipe_uuid and (result is None or result >= 0):
+                index.observed_pipes[pipe_uuid] = min(ts_ns, index.observed_pipes.get(pipe_uuid, ts_ns))
 
         if options.time_from_ns is not None and ts_ns < options.time_from_ns:
             events_out_of_window += 1
@@ -217,6 +261,8 @@ def run_cdm(
             continue
 
         events_ingested += 1
+        uuid_text = D.text(body.get("uuid"))
+        etype = D.text(body.get("type"))
 
         subject_uuid = D.uuid(body.get("subject"))
         subject = index.subjects.get(subject_uuid) if subject_uuid else None
@@ -224,8 +270,8 @@ def run_cdm(
         props = D.mapping(body.get("properties"))
         pred_uuid = D.uuid(body.get("predicateObject"))
         pred_uuid_present = bool(pred_uuid)
-        obj = index.get(pred_uuid)
-        obj2 = index.get(D.uuid(body.get("predicateObject2")))
+        obj = index.get(pred_uuid, event_ns=ts_ns)
+        obj2 = index.get(D.uuid(body.get("predicateObject2")), event_ns=ts_ns)
         obj_kind = obj[0] if obj else ""
         # 查不到分两种：predicateObject 是全零/缺失（none），或索引里没有该 uuid
         # （unresolved：可能是有名字但未索引的对象，也可能是无名对象
@@ -237,6 +283,14 @@ def run_cdm(
             object_label = unnamed_kind or "unresolved"
         else:
             object_label = "none"
+        # CDM20 can carry the observed file path on the READ even when the
+        # referenced object definition is outside the supplied archives.
+        if options.avro_archives and etype == "EVENT_READ" and object_label == "unresolved":
+            event_path = D.text(body.get("predicateObjectPath"))
+            if event_path.startswith("/") and "\0" not in event_path and normalize(event_path) == event_path:
+                obj_kind = "file"
+                obj = ("file", FileRec(uuid=pred_uuid, host_id=envelope_host, path=event_path))
+                object_label = "event_file_path"
         by_object_class.setdefault(etype, Counter())[object_label] += 1
 
         rc = D.number(props.get("rc"))
@@ -271,6 +325,13 @@ def run_cdm(
                 obj_label=object_label,
             )
             outcome, bucket, reason = emitter.apply(rule, context)
+            if bucket == Bucket.COVERED:
+                if subject_uuid in restored_subjects or (obj_kind == "subject" and pred_uuid in restored_subjects):
+                    reason = "trace_subject_observed"
+                elif object_label == "event_file_path":
+                    reason = object_label
+                elif obj_kind == "file" and obj[1].native_pipe:
+                    reason = "theia_pipe_observed"
             emitted = len(outcome.edges)
             for edge in outcome.edges:
                 edge_csv.write(edge, etype)
@@ -295,7 +356,7 @@ def run_cdm(
             break
 
         now = time.monotonic()
-        if now - last_progress >= max(1, options.progress_every_s):
+        if not options.avro_archives and now - last_progress >= max(1, options.progress_every_s):
             last_progress = now
             elapsed = max(0.001, now - started_mono)
             print(
@@ -325,8 +386,10 @@ def run_cdm(
         "host_name": host_name,
         "source_host_uuid": source_host,
         "archive": options.archive,
-        "json_gb": round(bytes_read / 1e9, 2),
-        "member_order": {"mode": member_mode, "time_monotonic": member_order_monotonic},
+        "json_gb": None if options.avro_archives else round(bytes_read / 1e9, 2),
+        "member_order": {"mode": member_mode, "time_monotonic": (
+            event_order_monotonic if options.avro_archives else member_order_monotonic
+        )},
         "event_id_base": options.event_id_base,
         "event_id_range": [options.event_id_base + 1, event_id],
         "members_used": str(options.member_from)
@@ -396,6 +459,14 @@ def run_cdm(
         "node_registry_max": limits.node_registry_max,
         "report_dir": str(out_dir),
     }
+    if options.avro_archives:
+        payload["input_format"] = "cdm20-avro-gzip"
+        payload["archives"] = list(options.avro_archives)
+        payload["members_used"] = ", ".join(Path(path).name for path in options.avro_archives)
+        payload["event_log_position"] = "1-based Avro record ordinal"
+        payload["gaps"]["invalid_utf8_fields_omitted"] = dict(unicode_omissions)
+        if options.recover_avro_subjects:
+            payload["observed_subjects"] = restored_subjects
     R.write_json(out_dir / "report.json", payload)
     R.write_markdown(out_dir / "report.md", payload)
     return payload

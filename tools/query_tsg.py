@@ -30,7 +30,9 @@ def _edge_to_dict(ev: TSGEdge) -> dict[str, Any]:
         "start_ns": ev.start_ns,
         "end_ns": ev.end_ns,
         "result": ev.result,
+        "bytes": ev.bytes if ev.bytes_known else None,
         "effect": ev.effect,
+        "time_kind": ev.time_kind or None,
         "src": f"{ev.src_kind}:{ev.src_key}",
         "dst": f"{ev.dst_kind}:{ev.dst_key}",
     }
@@ -202,7 +204,9 @@ def export_sqlite(reader: TSGReader, sqlite_path: str | Path) -> dict[str, int]:
                 dst_vid INTEGER NOT NULL,
                 payload_b64 TEXT,
                 to_path TEXT,
-                mode TEXT
+                mode TEXT,
+                bytes INTEGER,
+                time_kind TEXT
             );
             """
         )
@@ -237,13 +241,14 @@ def export_sqlite(reader: TSGReader, sqlite_path: str | Path) -> dict[str, int]:
                     ev.event_id, ev.rel_full, ev.action, ev.syscall,
                     ev.start_ns, ev.end_ns, ev.result, ev.effect,
                     ev.src_vid, ev.dst_vid, ev.payload_b64, ev.to_path, ev.mode,
+                    ev.bytes if ev.bytes_known else None, ev.time_kind or None,
                 ))
                 if len(e_batch) >= 10000:
-                    cur.executemany("INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", e_batch)
+                    cur.executemany("INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", e_batch)
                     e_count += len(e_batch)
                     e_batch.clear()
         if e_batch:
-            cur.executemany("INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", e_batch)
+            cur.executemany("INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", e_batch)
             e_count += len(e_batch)
 
         cur.executescript(

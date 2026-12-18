@@ -29,7 +29,7 @@ class EdgeCsv:
         "edge_class", "action", "syscall", "src_label", "src_host", "src_container",
         "src_pid", "src_start_ns", "src_path", "dst_label", "dst_host", "dst_container",
         "dst_pid", "dst_start_ns", "dst_path", "event_id", "cdm_event",
-        "start_ns", "result", "to_path", "mode",
+        "start_ns", "result", "to_path", "mode", "size_bytes", "effect",
     ]
 
     def __init__(self, path: Path, *, subject_uuid_identity: bool = False) -> None:
@@ -49,6 +49,7 @@ class EdgeCsv:
             edge.event_id, event_type, edge.start_ns,
             "" if edge.result is None else edge.result,
             edge.to_path or "", edge.mode or "",
+            "" if edge.observed_bytes is None else edge.observed_bytes, edge.effect or "",
         ]
         if self.subject_uuid_identity:
             row.extend((_subject_uuid(edge.src), _subject_uuid(edge.dst)))
@@ -136,7 +137,11 @@ def write_markdown(path: Path, payload: dict[str, Any]) -> None:
     add = lines.append
     add(f"# CDM 解析报告：{payload['scenario']}")
     add("")
-    add(f"- 归档：`{payload['archive']}`（窗口内 JSON {payload['json_gb']:.2f} GB）")
+    if payload.get("input_format") == "cdm20-avro-gzip":
+        add("- CDM20 分卷：" + ", ".join(f"`{path}`" for path in payload["archives"]))
+        add(f"- 事件流水位置：{payload['event_log_position']}")
+    else:
+        add(f"- 归档：`{payload['archive']}`（窗口内 JSON {payload['json_gb']:.2f} GB）")
     order = payload.get("member_order", {})
     add(f"- 成员：{payload['members_used']}；模式={order.get('mode')}；时间单调={order.get('time_monotonic')}")
     add(f"- 时间窗：{payload['window']['from'] or '-'} .. {payload['window']['to'] or '-'}")

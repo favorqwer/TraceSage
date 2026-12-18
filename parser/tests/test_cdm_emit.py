@@ -81,6 +81,18 @@ class EmitTest(unittest.TestCase):
         return self.emitter.apply(rule, self.ctx(etype, **kwargs))
 
     # -- 数据流 --------------------------------------------------------
+    def test_read_size_without_return_does_not_imply_success(self):
+        for size, observed in ((48, 48), (0, 0), (None, None), (-1, None)):
+            with self.subTest(size=size):
+                outcome, bucket, _ = self.apply(
+                    "EVENT_READ", obj=("file", self.index.files["F-1"]), size=size,
+                )
+                self.assertIs(bucket, Bucket.COVERED)
+                edge, = outcome.edges
+                self.assertIsNone(edge.result)
+                self.assertIsNone(edge.effect)
+                self.assertEqual(edge.observed_bytes, observed)
+
     def test_write_to_file(self):
         outcome, bucket, _ = self.apply(
             "EVENT_WRITE", obj=("file", self.index.files["F-1"]), rc=42,
@@ -202,6 +214,7 @@ class EmitTest(unittest.TestCase):
         edge = outcome.edges[0]
         self.assertIs(edge.cls, EdgeClass.F2P)
         self.assertEqual(edge.action, "exec")
+        self.assertEqual(edge.syscall, "execve")
         self.assertEqual(edge.src, FileKey(HOST, "", "/home/admin/cache"))
 
     def test_exec_with_new_subject_emits_two_edges(self):
@@ -209,10 +222,10 @@ class EmitTest(unittest.TestCase):
             "EVENT_EXECUTE", obj=("subject", self.index.subjects["S-CHILD"]), rc=0,
         )
         self.assertIs(bucket, Bucket.COVERED)
-        actions = sorted((edge.cls.value, edge.action) for edge in outcome.edges)
+        actions = sorted((edge.cls.value, edge.action, edge.syscall) for edge in outcome.edges)
         self.assertEqual(
             actions,
-            [("FileToProcess", "exec"), ("ProcessToProcess", "exec")],
+            [("FileToProcess", "exec", "execve"), ("ProcessToProcess", "exec", "execve")],
         )
 
     # -- 元数据 --------------------------------------------------------

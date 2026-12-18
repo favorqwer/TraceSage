@@ -34,7 +34,7 @@ ALLOWED_SPECIALS = frozenset(
     {
         "open_attr", "handle", "drop_kernel", "unmapped", "attr", "blind",
         "no_owner", "exec", "exit", "mmap", "chmod", "rename", "link",
-        "signal", "wait",
+        "signal", "wait", "modify_process",
     }
 )
 

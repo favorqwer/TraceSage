@@ -1,4 +1,4 @@
-"""CDM18 数据源的装配根（对应 sysdig 侧的 main.py）。
+"""DARPA CDM 数据源的装配根（对应 sysdig 侧的 main.py）。
 
 用法示例（dry-run，不写库）：
 
@@ -46,10 +46,13 @@ from provenance.settings import load_dotenv  # noqa: E402
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="CDM18（DARPA TC E3）JSONL -> TSG 或 Neo4j 溯源图",
+        description="DARPA CDM18 JSONL / CDM20 Avro -> 溯源图",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    ap.add_argument("--archive", required=False, help="tar.gz 归档路径")
+    source = ap.add_mutually_exclusive_group()
+    source.add_argument("--archive", help="CDM18 JSONL tar.gz 归档路径")
+    source.add_argument("--avro", action="append", default=[], metavar="BIN.GZ",
+                        help="CDM20 Avro gzip 分卷，可以按原始分卷顺序多次指定")
     ap.add_argument("--scenario", required=False, help="场景名（决定输出目录与默认库名）")
     ap.add_argument("--host-id", default="", help="主机命名空间前缀（默认取场景名）")
     ap.add_argument("--member-from", type=int, default=0,
@@ -71,6 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--tsg-out", type=Path, help="--sink tsg 的新 .tsg 输出文件")
     ap.add_argument("--subject-uuid-identity", action="store_true",
                     help="使用 CDM Subject UUID 区分进程版本（TSG）")
+    ap.add_argument("--recover-avro-subjects", action="store_true",
+                    help="先核对原始 TRACE 父子记录，恢复缺失 Subject 的进程编号（TSG）")
     ap.add_argument("--edge-batch", type=int, default=10_000)
     ap.add_argument("--vertex-batch", type=int, default=5_000)
     ap.add_argument("--node-registry-max", type=int, default=3_000_000)
@@ -130,22 +135,33 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{index:>3}  {name:<45} {size / 1e9:>7.2f} GB")
         return 0
 
-    if not args.archive or not args.scenario:
-        parser.error("--archive 与 --scenario 必填（--list-members 除外）")
+    if not (args.archive or args.avro) or not args.scenario:
+        parser.error("至少需要 --archive 或 --avro，并指定 --scenario（--list-members 除外）")
+    if args.avro:
+        if args.member_from or args.member_to is not None or args.tar_order:
+            parser.error("--avro 按参数顺序读取，不使用 tar 成员选项")
+        if args.sink != "tsg" and not args.dry_run:
+            parser.error("--avro 写图时需要 --sink tsg")
+        if len({Path(value).name.casefold() for value in args.avro}) != len(args.avro):
+            parser.error("--avro 的分卷文件名不能重复")
     if args.tsg_out and args.sink != "tsg":
         parser.error("--tsg-out 需要 --sink tsg")
     if args.subject_uuid_identity and args.sink != "tsg":
         parser.error("--subject-uuid-identity 需要 --sink tsg")
+    if args.recover_avro_subjects and not (args.avro and args.subject_uuid_identity):
+        parser.error("--recover-avro-subjects 需要 --avro 和 --subject-uuid-identity")
     if args.sink == "tsg" and not args.dry_run:
         if not args.tsg_out or args.tsg_out.suffix.lower() != ".tsg":
             parser.error("--sink tsg 需要显式指定 --tsg-out <新文件.tsg>")
         if args.tsg_out.exists():
             parser.error(f"TSG 文件已存在：{args.tsg_out}")
 
-    archive_path = Path(args.archive)
-    if not archive_path.is_file():
-        print(f"[BLOCKED] 归档不存在：{archive_path}", file=sys.stderr)
-        return 2
+    archive_paths = tuple(Path(path) for path in (args.avro or [args.archive]))
+    for archive_path in archive_paths:
+        if not archive_path.is_file():
+            print(f"[BLOCKED] 归档不存在：{archive_path}", file=sys.stderr)
+            return 2
+    archive_path = archive_paths[0]
 
     table_path = Path(args.data_dir) / "cdm_events.toml"
     if not table_path.is_file():
@@ -180,7 +196,9 @@ def main(argv: list[str] | None = None) -> int:
 
     writer = None
     if not args.dry_run and args.sink == "tsg":
-        writer = TSGGraphWriter(args.tsg_out, scenario=args.scenario, database=database, source_scap=str(archive_path))
+        writer = TSGGraphWriter(args.tsg_out, scenario=args.scenario, database=database,
+                                source_scap=str(archive_path) if len(archive_paths) == 1 else "",
+                                event_time_kind="point")
     elif not args.dry_run:
         options = Neo4jOptions(
             uri=args.neo4j_uri or os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687"),
@@ -218,11 +236,16 @@ def main(argv: list[str] | None = None) -> int:
             event_log=args.event_log,
             write_csv=not args.no_csv,
             subject_uuid_identity=args.subject_uuid_identity,
+            avro_archives=tuple(map(str, archive_paths)) if args.avro else (),
+            recover_avro_subjects=args.recover_avro_subjects,
         )
     )
 
-    print(f"[1/2] 解析 {archive_path.name}（成员 {run_options.member_from}"
-          f"..{run_options.member_to if run_options.member_to is not None else 'end'}）", flush=True)
+    if args.avro:
+        print("[1/2] 解析 CDM20 分卷：" + ", ".join(path.name for path in archive_paths), flush=True)
+    else:
+        print(f"[1/2] 解析 {archive_path.name}（成员 {run_options.member_from}"
+              f"..{run_options.member_to if run_options.member_to is not None else 'end'}）", flush=True)
     try:
         payload = run_cdm(run_options, limits, emit_options, table, graph)
         graph.close()

@@ -11,7 +11,7 @@
 #              success = 对象由本次调用产生：result<0 记 ATTEMPT 不建边；
 #                        result 缺失（数据源没给返回值）时仍建边、result 留空，
 #                        并计入 gaps.result_absent_edges（「成败未核」）
-#   result  —— data  = 取 properties.map.rc，缺失时取 Event.size（数据类字节数）
+#   result  —— data  = 取 properties.map.rc；缺失时 Event.size 只记录为观测字节数
 #              errno = 只取 properties.map.rc（缺失即不写该属性）
 #              none  = 一律不写（事件本身没有返回值语义，例如 exit/clone）
 #   [event.<类>] —— 客体类别决定分支；类可以是 file / net / subject
@@ -365,8 +365,9 @@ note = "动态库装载；项目原文没有 load_library 动作"
 [[event]]
 name = "EVENT_MODIFY_PROCESS"
 gate = "always"
-result = "none"
-special = "unmapped"
+result = "errno"
+special = "modify_process"
+note = "仅映射有明确 PTRACE 请求和可辨认进程两端的事件"
 
 [[event]]
 name = "EVENT_FLOWS_TO"

@@ -31,6 +31,8 @@ class Edge:
     payload_b64: str | None = None
     to_path: str | None = None
     mode: str | None = None
+    observed_bytes: int | None = None
+    effect: str | None = None
 
 
 @dataclass(slots=True)

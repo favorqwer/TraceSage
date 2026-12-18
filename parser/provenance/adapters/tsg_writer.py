@@ -90,6 +90,7 @@ class TSGGraphWriter:
         scenario: str = "",
         database: str = "",
         source_scap: str = "",
+        event_time_kind: str = "",
         log: Any = print,
     ) -> None:
         scap_size = 0
@@ -107,6 +108,7 @@ class TSGGraphWriter:
             source_scap=str(source_scap),
             source_scap_size=scap_size,
             source_scap_mtime=scap_mtime,
+            event_time_kind=event_time_kind,
             log=log,
         )
         self._failed = False
@@ -134,6 +136,8 @@ class TSGGraphWriter:
                 syscall=edge.syscall,
                 action=edge.action,
                 result=edge.result,
+                bytes_val=edge.observed_bytes,
+                effect=edge.effect,
                 payload_b64=edge.payload_b64,
                 to_path=edge.to_path,
                 mode=edge.mode,

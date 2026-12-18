@@ -16,6 +16,25 @@ from tools.query_tsg import expand_neighbors, export_sqlite, list_vertex_edges, 
 
 
 class TestTSGFormatAndQuery(unittest.TestCase):
+    def test_point_time_and_independent_byte_observation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "point.tsg"
+            writer = TSGWriter(path, event_time_kind="point")
+            values = [(None, 42), (None, 0), (None, None), (0, None), (-9, None)]
+            for eid, (result, observed) in enumerate(values, 1):
+                writer.add_edge(rel="f2p", src_kind="File", src_key="/input", dst_kind="Process",
+                                dst_key="host||1|100", event_id=eid, start_ns=eid, end_ns=eid,
+                                syscall="read", action="read", result=result, bytes_val=observed)
+            writer.finish()
+            with TSGReader(path) as reader:
+                actual = []
+                for eid in range(1, len(values) + 1):
+                    edge, = reader.find_edges_by_event_id(eid)
+                    actual.append((edge.result, edge.bytes, edge.bytes_known, edge.effect))
+                    self.assertEqual((edge.time_kind, edge.start_ns, edge.end_ns), ("point", eid, eid))
+            self.assertEqual(actual, [(None, 42, True, ""), (None, 0, True, ""), (None, 0, False, ""),
+                                      (0, 0, True, "success"), (-9, 0, True, "failure")])
+
     def _build_sample(self, path: Path) -> None:
         w = TSGWriter(path, scenario="unit_sc", database="unit-v2", source_scap="unit.scap")
         w.add_vertex("Process", "h1|host|100|1000", {

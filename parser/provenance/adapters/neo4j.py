@@ -137,7 +137,7 @@ class Neo4jWriter:
                     "syscall": edge.syscall,
                     "start_ns": edge.start_ns,
                     "end_ns": edge.end_ns,
-                    "result": edge.result,
+                    "result": edge.result if edge.result is not None else edge.observed_bytes,
                     "payload_b64": edge.payload_b64,
                     "to_path": edge.to_path,
                     "mode": edge.mode,

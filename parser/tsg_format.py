@@ -90,7 +90,7 @@ FLAG_HAS_END = 1 << 1
 FLAG_HAS_RESULT = 1 << 2
 FLAG_EFFECT_SHIFT = 3
 FLAG_EFFECT_MASK = 0b11 << FLAG_EFFECT_SHIFT
-FLAG_LEGACY_BYTES = 1 << 5
+FLAG_LEGACY_BYTES = 1 << 5   # 字节数已观测、调用返回值缺失，沿用 v2 字节位
 FLAG_IS_OUT = 1 << 6         # 1 表示 block_vid == src_vid，0 表示 block_vid == dst_vid
 FLAG_END_OVERFLOW = 1 << 7   # 1 表示 end_ns 无法用 uint32 dur_ns 表示，精确值存在 edge_extras
 
@@ -228,6 +228,8 @@ class TSGEdge:
     payload_b64: Optional[str] = None
     to_path: Optional[str] = None
     mode: Optional[str] = None
+    bytes_known: bool = False
+    time_kind: str = ""
 
 
 class TSGWriter:
@@ -242,6 +244,7 @@ class TSGWriter:
         source_scap: str = "",
         source_scap_size: int = 0,
         source_scap_mtime: int = 0,
+        event_time_kind: str = "",
         log: Any = None,
     ) -> None:
         self.out_path = Path(out_path)
@@ -250,6 +253,7 @@ class TSGWriter:
         self.source_scap = source_scap
         self.source_scap_size = int(source_scap_size or 0)
         self.source_scap_mtime = int(source_scap_mtime or 0)
+        self.event_time_kind = event_time_kind
         self._log = log or (lambda _msg: None)
         self._t0 = time.time()
 
@@ -306,6 +310,7 @@ class TSGWriter:
         action: str = "",
         result: Optional[int] = None,
         bytes_val: Optional[int] = None,
+        effect: Optional[str] = None,
         payload_b64: Optional[str] = None,
         to_path: Optional[str] = None,
         mode: Optional[str] = None,
@@ -348,14 +353,13 @@ class TSGWriter:
         legacy_bytes = False
         if has_result:
             res_val = int(result)
-            eff_code = effect_code_from_result(res_val)
-        elif bytes_val is not None and int(bytes_val) > 0:
+        elif bytes_val is not None and int(bytes_val) >= 0:
             res_val = int(bytes_val)
-            eff_code = 0
             legacy_bytes = True
         else:
             res_val = 0
-            eff_code = 0
+
+        eff_code = effect_code_from_result(result) if effect is None else EFFECT_NAMES.index(effect)
 
         flags = pack_flags(
             has_start=has_start,
@@ -574,6 +578,8 @@ class TSGWriter:
                 "built_at": int(time.time()),
                 "build_seconds": round(time.time() - self._t0, 2),
             }
+            if self.event_time_kind:
+                meta["event_time_kind"] = self.event_time_kind
             meta_bytes = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
             # 6) 顺序拼接 8 个区段原子写出单文件
@@ -992,7 +998,9 @@ class TSGReader:
             end_ns=end_ns,
             result=result,
             bytes=nbytes,
+            bytes_known=has_result or legacy_bytes,
             effect=unpack_effect(flags),
+            time_kind=str(self.meta.get("event_time_kind") or "") if has_start else "",
             src_vid=src_vid,
             dst_vid=dst_vid,
             src_kind=KIND_BY_CODE[src_kc],
@@ -1070,6 +1078,9 @@ class TSGReader:
                     "action": ev.action,
                     "res": ev.result,
                     "bytes": ev.bytes,
+                    "bytes_known": ev.bytes_known,
+                    "effect": ev.effect,
+                    "time_kind": ev.time_kind,
                     "relationship_id": f"{ev.rel_full}:{ev.event_id}:{ev.action}",
                     "process_id": ev.src_key,
                     "process_content": str(p_vp.get("content") or ev.src_key),

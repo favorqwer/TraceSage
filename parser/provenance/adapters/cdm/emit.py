@@ -126,13 +126,15 @@ class CdmEmitter:
         if not raw:
             self.counts["path_missing"] += 1
             return None
-        cwd = ""
-        normalized = P.normalize(raw, cwd)
+        native_pipe = rec is not None and rec.native_pipe
+        normalized = raw if native_pipe else P.normalize(raw)
         if not normalized or P.is_unresolved(normalized):
             self.counts["path_missing"] += 1
             return None
         audit_path(normalized, self.options.strict_paths)
-        kind = FILE_TYPE_MAP.get(ftype or (rec.ftype if rec is not None else ""), FileKind.UNKNOWN)
+        kind = FileKind.PIPE if native_pipe else FILE_TYPE_MAP.get(
+            ftype or (rec.ftype if rec is not None else ""), FileKind.UNKNOWN
+        )
         key = FileKey(self.host, CONTAINER_ID, normalized)
         return key, Node(key, {"file_type": kind.value})
 
@@ -160,6 +162,7 @@ class CdmEmitter:
         ev: EventContext,
         *,
         result: int | None = None,
+        observed_bytes: int | None = None,
         to_path: str = "",
         mode: str = "",
     ) -> Edge | None:
@@ -185,6 +188,8 @@ class CdmEmitter:
             end_ns=ev.ts_ns,
             syscall=syscall or action,
             result=normalized,
+            observed_bytes=observed_bytes,
+            effect=("failure" if result < 0 else "success") if result is not None else None,
             # CDM 不带载荷内容，payload_b64 恒为 None（无法从该数据源恢复外泄内容）。
             payload_b64=None,
             to_path=to_path or None,
@@ -194,15 +199,7 @@ class CdmEmitter:
     # -- 结果 ----------------------------------------------------------
     @staticmethod
     def result_of(rule: EventRule, ev: EventContext) -> int | None:
-        rc = ev.result_raw
-        if rule.result == "none":
-            return None
-        if rule.result == "data":
-            if rc is not None:
-                return rc
-            size = D.number(ev.body.get("size"))
-            return size
-        return rc  # errno
+        return ev.result_raw if rule.result != "none" else None
 
     # -- 派发 ----------------------------------------------------------
     def apply(self, rule: EventRule, ev: EventContext) -> tuple[Outcome, Bucket, str]:
@@ -238,7 +235,12 @@ class CdmEmitter:
                 # 边照建、result 留空，计数进 gaps.result_absent_edges。
                 self.counts["result_absent_edges"] += 1
 
-        edge = self._build(branch, proc_key, obj_key, ev, result)
+        observed_bytes = None
+        if rule.result == "data" and result is None:
+            size = D.number(ev.body.get("size"))
+            if size is not None and size >= 0:
+                observed_bytes = size
+        edge = self._build(branch, proc_key, obj_key, ev, result, observed_bytes=observed_bytes)
         if edge is None:
             return out, Bucket.OTHER, "self_loop"
         out.nodes.extend([proc_node, obj_node])
@@ -253,13 +255,14 @@ class CdmEmitter:
         ev: EventContext,
         result: int | None,
         *,
+        observed_bytes: int | None = None,
         to_path: str = "",
         mode: str = "",
     ) -> Edge | None:
         src, dst = _endpoints(branch.edge, proc_key, obj_key)
         return self.edge(
             branch.edge, branch.action, branch.syscall, src, dst, ev,
-            result=result, to_path=to_path, mode=mode,
+            result=result, observed_bytes=observed_bytes, to_path=to_path, mode=mode,
         )
 
     def _object_node(self, ev: EventContext) -> tuple[NodeKey, Node] | None:
@@ -286,6 +289,25 @@ class CdmEmitter:
 
     def _on_unmapped(self, rule: EventRule, ev: EventContext, out: Outcome):
         return out, Bucket.UNMAPPED, ev.etype
+
+    def _on_modify_process(self, rule: EventRule, ev: EventContext, out: Outcome):
+        request = ev.props.get("request", "")
+        if not request.startswith("PTRACE_") or request == "PTRACE_TRACEME":
+            return self._on_unmapped(rule, ev, out)
+        origin = self.process_node(ev.subject) if ev.subject is not None else None
+        if origin is None:
+            return out, Bucket.NO_OWNER, "subject_unseen"
+        target = self.process_node(ev.obj) if ev.obj_kind == "subject" else None
+        if target is None:
+            return out, Bucket.NO_OBJECT, "ptrace_target_unseen"
+        source, destination = (target, origin) if request.startswith(("PTRACE_PEEK", "PTRACE_GET")) else (origin, target)
+        edge = self.edge(EdgeClass.P2P, "ptrace", "ptrace", source[0], destination[0], ev,
+                         result=self.result_of(rule, ev))
+        if edge is None:
+            return out, Bucket.OTHER, "self_loop"
+        out.nodes.extend([source[1], destination[1]])
+        out.edges.append(edge)
+        return out, Bucket.COVERED, ""
 
     def _on_blind(self, rule: EventRule, ev: EventContext, out: Outcome):
         return out, Bucket.COLLECTOR_BLIND, "event_blind"
@@ -367,7 +389,7 @@ class CdmEmitter:
             obj = self.file_node(ev.obj)
             if obj is None:
                 return out, Bucket.NO_OBJECT, "file_path_missing"
-            branch = Branch(edge=EdgeClass.F2P, action="exec", syscall="exec")
+            branch = Branch(edge=EdgeClass.F2P, action="exec", syscall="execve")
             edge = self._build(branch, proc[0], obj[0], ev, result)
             if edge is None:
                 return out, Bucket.OTHER, "self_loop"
@@ -383,7 +405,7 @@ class CdmEmitter:
                 return out, Bucket.NO_OWNER, "subject_unseen"
             if new is None:
                 return out, Bucket.NO_OWNER, "exec_target_unseen"
-            branch = Branch(edge=EdgeClass.P2P, action="exec", syscall="exec")
+            branch = Branch(edge=EdgeClass.P2P, action="exec", syscall="execve")
             edge = self._build(branch, old[0], new[0], ev, result)
             if edge is not None:
                 out.nodes.extend([old[1], new[1]])
@@ -394,10 +416,12 @@ class CdmEmitter:
                 node = self.file_node(None, path=path)
                 if node is not None:
                     file_edge = self.edge(
-                        EdgeClass.F2P, "exec", "exec", node[0], new[0], ev, result=result
+                        EdgeClass.F2P, "exec", "execve", node[0], new[0], ev, result=result
                     )
                     if file_edge is not None:
                         out.nodes.append(node[1])
+                        if edge is None:
+                            out.nodes.append(new[1])
                         out.edges.append(file_edge)
             else:
                 self.counts["exec_file_unresolved"] += 1
