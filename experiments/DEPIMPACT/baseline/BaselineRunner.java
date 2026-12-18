@@ -75,6 +75,7 @@ import util.GraphOperations;
  * `--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport/--poi-optype`；文件 POI 用
  * `--poi-file <绝对路径>`，此时 dst 标签切为 File
  * （`(p:Process)-[st:FileEvent{optype:"write"}]->(f:File{name:"..."})`，`name` 经兼容层映射到 `path`）。
+ * 进程 POI 使用 `--poi-process <目标进程顶点键>` 和 `--poi-event-id <事件编号>`。
  * 各场景的 POI 见 `attack_graph/config/scenarios.json`。属性名沿用 PG 侧写法，
  * 由 TSGTraversal 兼容层映射到 TSG2 顶点键与边属性（自动剥离 /32、/128 后缀）。
  *
@@ -94,6 +95,7 @@ public class BaselineRunner {
    private static String poiEndpoints = null;
    private static String poiOptype = "write";
    private static String poiFile = null;
+   private static String poiProcess = null;
    private static Long poiEventId;
    private static Long clusteringSeed;
    private static String tsgPathArg = null;
@@ -105,7 +107,8 @@ public class BaselineRunner {
       if (args.length == 0 || args[0].isEmpty()) {
          throw new IllegalArgumentException("usage: <scenarioName> [outDir] "
             + "[--poi-srcip v --poi-srcport v --poi-dstip v --poi-dstport v --poi-optype v] "
-            + "[--poi-endpoints ep] [--poi-file path] [--entry-limit N]（POI 无默认值，必须显式给）");
+            + "[--poi-endpoints ep] [--poi-file path] [--poi-process key --poi-event-id id] "
+            + "[--entry-limit N]（POI 无默认值，必须显式给）");
       }
       String dbName = args[0];
       String outDirArg = args.length > 1 ? args[1] : "output/engine-baseline/" + dbName;
@@ -117,7 +120,7 @@ public class BaselineRunner {
                || key.equals("--cluster-seed")) || i + 1 >= args.length) {
             throw new IllegalArgumentException("Unknown argument: " + key
                + " (usage: <dbName> <outDir> [--poi-srcip v --poi-srcport v --poi-dstip v --poi-dstport v --poi-optype v]"
-               + " [--poi-endpoints ep] [--poi-file path] [--entry-limit N])");
+               + " [--poi-endpoints ep] [--poi-file path] [--poi-process key --poi-event-id id] [--entry-limit N])");
          }
          String value = args[++i];
          switch (key) {
@@ -128,6 +131,7 @@ public class BaselineRunner {
             case "--poi-endpoints": poiEndpoints = value; break;
             case "--poi-optype": poiOptype = value; break;
             case "--poi-file": poiFile = value; break;
+            case "--poi-process": poiProcess = value; break;
             case "--poi-event-id":
                poiEventId = Long.parseLong(value);
                if (poiEventId <= 0) throw new IllegalArgumentException("--poi-event-id must be positive");
@@ -140,10 +144,14 @@ public class BaselineRunner {
          }
       }
 
-      if (poiFile == null && poiEndpoints == null
+      if (poiProcess != null && (poiProcess.isBlank() || poiEventId == null || poiFile != null || poiEndpoints != null
+            || !poiSrcIp.isEmpty() || !poiSrcPort.isEmpty() || !poiDstIp.isEmpty() || !poiDstPort.isEmpty())) {
+         throw new IllegalArgumentException("--poi-process requires a nonblank process vertex key and --poi-event-id, without file or network selectors");
+      }
+      if (poiProcess == null && poiFile == null && poiEndpoints == null
             && (poiSrcIp.isEmpty() || poiSrcPort.isEmpty() || poiDstIp.isEmpty() || poiDstPort.isEmpty())) {
          throw new IllegalArgumentException("需要 --poi-file <路径>，或 --poi-endpoints <endpoints>，或四个网络 POI 参数 "
-            + "--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport");
+            + "--poi-srcip/--poi-srcport/--poi-dstip/--poi-dstport，或 --poi-process <顶点键> --poi-event-id <编号>");
       }
 
       Path outDir = Paths.get(outDirArg);
@@ -378,7 +386,11 @@ public class BaselineRunner {
       NodePattern src = new NodePattern(new Variable("p"), new NodeLabel("Process"));
       NodePattern dst;
       String relationshipType;
-      if (poiFile != null) {
+      if (poiProcess != null) {
+         dst = new NodePattern(new Variable("child"), new NodeLabel("Process"),
+            Arrays.asList(new Property("key", JSONObject.quote(poiProcess))));
+         relationshipType = ":ProcessEvent";
+      } else if (poiFile != null) {
          dst = new NodePattern(
             new Variable("f"),
             new NodeLabel("File"),

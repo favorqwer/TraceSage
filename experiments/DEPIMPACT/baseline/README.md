@@ -43,6 +43,7 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
 - `--poi-event-id <ID>` 将上述匹配限定到图中的指定事件。反向遍历纳入这条已指定的
   POI，包含起止同刻的 CDM 事件。其余候选边沿用原有时间条件。`final_edges` 的
   `event_ids` 记录每条合并边所包含的原始图事件编号。
+- 进程类 POI 使用 `--poi-process <目标进程的完整顶点键> --poi-event-id <ID> --poi-optype <动作或系统调用>`。图通过顶点键、事件编号和动作共同定位这条进程关系。
 - `--cluster-seed <整数>` 固定权重融合所用多轮 K-means 的随机初始化。复现实验时记录此参数。
 - 场景范围：当前十场景各自对应一个单文件索引 `output/parser-v2/<场景名>.tsg`（可通过 `--tsg`
   显式覆盖），并用 `run-baseline.sh` 的场景名与产物目录参数区分场景；产物落

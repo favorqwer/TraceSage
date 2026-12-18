@@ -176,7 +176,7 @@ def main() -> int:
             flush=True,
         )
 
-    gt_dir = REPO_ROOT / "groundtruth"
+    gt_dir = REPO_ROOT / "groundtruth" / "sysdig" / "subgraph"
     eval_a = _eval_mode(scenarios, out_dir / "mode_a_poi_connected", gt_dir)
     eval_b = _eval_mode(scenarios, out_dir / "mode_b_infopaths_top3", gt_dir)
 

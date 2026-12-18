@@ -27,8 +27,11 @@ public class EntityNode {
       this.id = p.getUniqID();
       this.reputation = p.getReputation();
       String displayName = p.getExePath();
-      if (displayName == null || displayName.isEmpty()) {
-         displayName = p.getName();
+      if (displayName == null || displayName.isEmpty() || "<NA>".equals(displayName)) {
+         String name = p.getName();
+         if (name != null && !name.isEmpty()) {
+            displayName = name;
+         }
       }
       if (displayName == null || displayName.isEmpty()) {
          displayName = p.getPid();

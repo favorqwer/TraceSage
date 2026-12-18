@@ -33,7 +33,7 @@ def main() -> int:
     out_dir = Path(args.out_dir).resolve()
     rep_dir = out_dir / "reports"
     rep_dir.mkdir(parents=True, exist_ok=True)
-    gt_dir = REPO_ROOT / "groundtruth"
+    gt_dir = REPO_ROOT / "groundtruth" / "sysdig" / "subgraph"
 
     scenarios = [args.scenario] if args.scenario else list_scenarios()
     results = {}

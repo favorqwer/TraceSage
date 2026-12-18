@@ -17,6 +17,7 @@ import model.EntityNode;
 import model.EventEdge;
 import model.PoiEventInfo;
 import org.jgrapht.graph.DirectedPseudograph;
+import org.json.JSONTokener;
 import traversal.DBTraversal;
 
 /**
@@ -160,6 +161,7 @@ public final class TSGTraversal implements DBTraversal, Closeable {
 
          String endpointValue = null;
          String pathValue = null;
+         String processKey = null;
          String lip = null;
          String lport = null;
          String rip = null;
@@ -184,6 +186,8 @@ public final class TSGTraversal implements DBTraversal, Closeable {
                   rport = val;
                } else if ("name".equals(k) || "path".equals(k)) {
                   pathValue = val;
+               } else if ("key".equals(k) && dstKindCode == TSGReader.KIND_PROCESS) {
+                  processKey = (String) new JSONTokener(p.getExpression()).nextValue();
                }
             }
          }
@@ -191,6 +195,8 @@ public final class TSGTraversal implements DBTraversal, Closeable {
          String targetKey = null;
          if (dstKindCode == TSGReader.KIND_FILE) {
             targetKey = pathValue;
+         } else if (dstKindCode == TSGReader.KIND_PROCESS) {
+            targetKey = processKey;
          } else if (dstKindCode == TSGReader.KIND_NETWORK) {
             if (endpointValue == null && lip != null && lport != null && rip != null && rport != null) {
                endpointValue = lip + ":" + lport + "->" + rip + ":" + rport;

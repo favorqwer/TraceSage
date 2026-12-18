@@ -358,8 +358,11 @@ public class GQLBackwardPropagate {
       }
 
       List<EventEdge> allEdges = new ArrayList<>(this.graph.edgeSet());
-      List<Double> finalWeights = null;
-      if (this.projectionFeatureLst.size() == 1) {
+      List<Double> finalWeights;
+      if (allEdges.size() == 1) {
+         // A sole outgoing edge receives the full weight before damping, as in local weighting.
+         finalWeights = Collections.singletonList(1.0);
+      } else if (this.projectionFeatureLst.size() == 1) {
          finalWeights = this.computeFinalWeights_Individual(allEdges, this.projectionFeatureLst.get(0).getFeatureType());
       } else {
          finalWeights = this.computeFinalWeights(allEdges);

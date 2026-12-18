@@ -156,6 +156,7 @@ def run_depcomm_scenario(
     tsg_path: Optional[Path] = None,
     config: Optional[DepcommConfig] = None,
     poi_spec: Optional[Dict[str, Any]] = None,
+    follow_deleted_file_history: bool = False,
 ) -> Dict[str, Any]:
     """Execute full 5-stage DEPCOMM pipeline on one scenario `.tsg` and save artifacts."""
     cfg = config or DepcommConfig()
@@ -164,7 +165,10 @@ def run_depcomm_scenario(
 
     # Stage 1: Dependency Graph Generation
     t0 = time.perf_counter()
-    raw_graph = extract_backward_dependency_graph(scenario, tsg_path=tsg_path, poi_spec=poi_spec)
+    raw_graph = extract_backward_dependency_graph(
+        scenario, tsg_path=tsg_path, poi_spec=poi_spec,
+        follow_deleted_file_history=follow_deleted_file_history,
+    )
     timings["dep_graph_construction_s"] = round(time.perf_counter() - t0, 4)
 
     # Stage 2: Pre-processing

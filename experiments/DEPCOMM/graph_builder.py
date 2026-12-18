@@ -118,6 +118,8 @@ def extract_backward_dependency_graph(
     scenario: str,
     tsg_path: Optional[Path] = None,
     poi_spec: Optional[Dict[str, Any]] = None,
+    *,
+    follow_deleted_file_history: bool = False,
 ) -> DependencyGraph:
     """Extract backward causal dependency graph from POI events in `.tsg`.
 
@@ -195,6 +197,13 @@ def extract_backward_dependency_graph(
                 if src_vid not in in_queue:
                     queue.append(src_vid)
                     in_queue.add(src_vid)
+            if follow_deleted_file_history and rel == "p2f" and sc in {"unlink", "unlinkat"}:
+                cutoff = st - 1
+                if cutoff > max_et.get(dst_vid, -1):
+                    max_et[dst_vid] = cutoff
+                    if dst_vid not in in_queue:
+                        queue.append(dst_vid)
+                        in_queue.add(dst_vid)
 
         # Also track last scanned upper bound per vertex so we only scan newly unlocked time ranges
         scanned_hi: Dict[int, int] = {}
