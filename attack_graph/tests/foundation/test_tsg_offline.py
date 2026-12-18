@@ -4,11 +4,14 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from closure import traversal as C  # noqa: E402
+from closure.fold import fold, seed_events  # noqa: E402
+from closure.intake import _anchor_triples  # noqa: E402
 from closure.snapshot import TSGSource  # noqa: E402
 from rag.graph_retrieve import RuleGraphRetriever  # noqa: E402
 from rag.motif_likelihood import MotifLikelihoodIndex  # noqa: E402
@@ -73,6 +76,16 @@ class TSGOfflineTests(unittest.TestCase):
                 eids = {e.event_id for e in res["events"]}
                 self.assertEqual(eids, {1, 2, 3, 4, 5})
                 self.assertGreaterEqual(sum(src.nondelivery_not_expanded.values()), 1)
+
+                poi = SimpleNamespace(kind="Process", rel="p2p")
+                rows = src.find_poi(kind=poi.kind, rel=poi.rel, syscall="clone", key="h1|host|2|20", event_id=1)
+                deps = SimpleNamespace(record=SimpleNamespace(poi_rows=rows), scenario=SimpleNamespace(poi=poi))
+                process_seed, = seed_events(deps)
+                self.assertEqual((process_seed.pid, process_seed.other_process_id), ("h1|host|2|20", "h1|host|1|10"))
+                result = C.run_closure(src, [process_seed], poi_t0=20)
+                anchor, = [edge for edge in fold(result["rows"], by_instance=True).edges if 1 in edge.event_ids]
+                self.assertEqual((anchor.src, anchor.syscall, anchor.dst), ("/p1", "clone", "/p2"))
+                self.assertEqual([anchor.candidate_key], _anchor_triples(deps, by_instance=True))
             finally:
                 src.close()
 

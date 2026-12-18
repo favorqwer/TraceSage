@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Tuple
 
 import settings as cfg
-from domain.edge import normalize_rel, owner_is_source
+from domain.edge import instance_edge_key, labels_of, normalize_rel, owner_is_source
 from domain.state import Investigation
 from closure import fold
 from closure.snapshot import open_tsg_source
@@ -35,7 +35,7 @@ class Deps:
 def build_deps(scenario: Any, run_id: str, *, model: Any = None,
                log: Callable[[str], None] = print) -> Deps:
     cfg.ensure_work_dirs()
-    tsg_file = cfg.graph_path(scenario.name)
+    tsg_file = getattr(scenario, "graph", None) or cfg.graph_path(scenario.name)
     if not tsg_file.is_file():
         raise FileNotFoundError(
             f"场景单文件索引缺失：{tsg_file}（请先运行 parser/main.py --sink tsg 生成）"
@@ -73,6 +73,7 @@ def intake(deps: "Deps") -> dict[str, Any]:
     inv.poi_instances = len(rows)
     inv.poi_t0 = t_first
     inv.poi_t1 = t_last
+    inv.by_instance = any(pid.count("|") == 4 for pid in process_ids)
     # 终点事件的原文（闭包引擎的种子）
     normalized_rel = normalize_rel(poi["rel"])
     inv.poi_rows = [dict(row, rel=normalized_rel) for row in rows]
@@ -85,15 +86,25 @@ def intake(deps: "Deps") -> dict[str, Any]:
     return {"poi_rows": rows}
 
 
-def _anchor_triples(deps: Any) -> List[Tuple[str, str, str]]:
+def _anchor_triples(deps: Any, *, by_instance: bool = False) -> List[Tuple[str, ...]]:
     """终点事件的内容三元组（方向由关系类型决定，不在这里重写判断）。"""
-    triples: List[Tuple[str, str, str]] = []
+    triples: List[Tuple[str, ...]] = []
     for row in deps.record.poi_rows:
         rel = str(row.get("rel") or "")
         sc = str(row.get("syscall") or "")
         owner = str(row.get("process_content") or "")
         other = str(row.get("other") or "")
-        triples.append((owner, sc, other) if owner_is_source(rel) else (other, sc, owner))
+        owner_src = owner_is_source(rel)
+        contents = (owner, sc, other) if owner_src else (other, sc, owner)
+        if by_instance:
+            src_kind, dst_kind = labels_of(rel)
+            pid = str(row.get("process_id") or "")
+            other_key = str(row.get("other_key") or other)
+            src, dst = (pid, other_key) if owner_src else (other_key, pid)
+            triples.append(instance_edge_key(contents, (src_kind, src), (dst_kind, dst),
+                                             row.get("src_host") or "", row.get("dst_host") or ""))
+        else:
+            triples.append(contents)
     return triples
 
 
@@ -137,6 +148,7 @@ def extract_raw_closure(scenario_name: str, return_deps: bool = False,
         "closure_rounds": prep.rounds,
         "closure_time_seconds": elapsed_closure,
         "anchor_triples": _anchor_triples(deps),
+        "anchor_keys": _anchor_triples(deps, by_instance=deps.record.by_instance),
     }
 
     fold.finish(prep)

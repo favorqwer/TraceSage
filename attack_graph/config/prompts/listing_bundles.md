@@ -25,6 +25,9 @@
 @@scale
     规模：成员 {SIZE} 条／{BYTES}／不同对象 {OBJECTS} 个{CLASS_TAIL}
 
+@@observations
+    原始边实例中调用成功 {SUCCESS} 条、失败 {FAILURE} 条、结果未知 {UNKNOWN} 条。记录了 {POINTS} 个观测时刻。
+
 @@parent
     上一级：{PARENT_ID}
 

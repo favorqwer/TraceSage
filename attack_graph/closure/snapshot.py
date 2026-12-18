@@ -32,7 +32,7 @@ from parser.tsg_format import (
     REL_BY_CODE as TSG_REL_BY_CODE,
     TSGReader,
 )
-from domain.edge import labels_of, owner_is_source
+from domain.edge import is_derivation, labels_of, owner_is_source
 from domain.keys import split_process_key
 from closure.policy import event_ruling, object_ruling
 from closure.storage import (
@@ -528,6 +528,7 @@ class TSGSource:
         self._actions = self._reader._actions
         self._hosts = self._reader._hosts
         self._file_types = self._reader._file_types
+        self._time_kind = str(self.meta.get("event_time_kind") or "")
         self.queries = 0
         self.rows = 0
         self.skipped = 0
@@ -577,6 +578,7 @@ class TSGSource:
         has_start = bool(flags & TSG_FLAG_HAS_START)
         has_end = bool(flags & TSG_FLAG_HAS_END)
         has_result = bool(flags & TSG_FLAG_HAS_RESULT)
+        bytes_known = has_result or bool(flags & TSG_FLAG_LEGACY_BYTES)
         if has_end:
             if flags & TSG_FLAG_END_OVERFLOW:
                 end_val = int(self._reader.read_edge_extras(extra_off)["end_ns"])
@@ -599,6 +601,8 @@ class TSGSource:
             rel=rel,
             syscall=syscalls[sid] if sid < len(syscalls) else "",
             bytes=nbytes,
+            bytes_known=bytes_known,
+            time_kind=self._time_kind if has_start else "",
             start=start_ns if has_start else 0,
             end=end_val,
             effect=effect,
@@ -619,7 +623,14 @@ class TSGSource:
 
     def find_poi(self, *, kind: str, rel: str, syscall: str, key: str,
                  event_id: int | None = None) -> list[dict[str, Any]]:
-        return self._reader.find_poi(kind=kind, rel=rel, syscall=syscall, key=key, event_id=event_id)
+        rows = self._reader.find_poi(kind=kind, rel=rel, syscall=syscall, key=key, event_id=event_id)
+        for row in rows:
+            if is_derivation(row["rel"]):
+                # As in expanded process edges, the child owns the event and the parent is the other endpoint.
+                parent_key, parent_content = row["process_id"], row["process_content"]
+                row.update(process_id=row["other_key"], process_content=row["other"],
+                           other=parent_content, other_key=parent_key, other_process_id=parent_key)
+        return rows
 
     def parent_of_process(self, key: str) -> Optional[str]:
         return self._reader.parent_of_process(key)
@@ -676,7 +687,8 @@ class TSGSource:
                 sc = syscalls[rec[6]] if rec[6] < len(syscalls) else ""
                 flags = rec[9]
                 res_val = rec[3]
-                nbytes = res_val if ((flags & TSG_FLAG_HAS_RESULT) and res_val > 0) or (flags & TSG_FLAG_LEGACY_BYTES) else 0
+                bytes_known = flags & (TSG_FLAG_HAS_RESULT | TSG_FLAG_LEGACY_BYTES)
+                nbytes = max(0, res_val) if bytes_known else (None if self._time_kind == "point" else 0)
                 if "not_delivery" in event_ruling(rel, sc, nbytes).effects:
                     continue
                 self.rows += 1

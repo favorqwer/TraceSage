@@ -25,6 +25,7 @@ from domain.taxonomy import (
     WRITE_SC,
 )
 from domain.keys import path_part, process_identity_variants
+from rules.roles import build_context, profile_role, role_endpoint, role_map
 
 _SENSITIVE_SYSCALLS = ("read", "open", "sendfile")
 _SPAWN_SYSCALLS = ("execve", "clone", "fork")
@@ -50,32 +51,23 @@ class MatchIndex:
         self._parent_index = self.index.parent_index
         self._child_index = self.index.child_index
         self._sens_index = self.index.sens_index
-        self._role_cache: Dict[str, str] = {}
         self.by_sys_role: Dict[Tuple[str, str], List[Any]] = defaultdict(list)
         self.filtered_by_conf = 0
         self.high_conf_pids: Set[str] = set()
 
-        from rules.roles import build_context, role_map
         self._ctx = build_context(self.pool)
         self._cuts = role_cuts if role_cuts is not None else self._ctx.to_cuts()
-        self._roles = role_map(self._ctx, self._cuts)
+        self._role_cache = role_map(self._ctx, self._cuts)
 
-        from rules.roles import profile_role as _profile_role
         for pe in self.edges:
-            self._role_cache.setdefault(
-                pe.s, self._roles.get(pe.s) or _profile_role(pe.s, self._ctx, self._cuts))
-            self._role_cache.setdefault(
-                pe.d, self._roles.get(pe.d) or _profile_role(pe.d, self._ctx, self._cuts))
-        for pe in self.edges:
-            self.by_sys_role[(pe.sc, self._role_cache.get(pe.s, ""))].append(pe)
+            self.by_sys_role[(pe.sc, self.role_of(pe.s, pe.get("src_label") or ""))].append(pe)
 
-    def role_of(self, node: Any) -> str:
-        s = str(node)
-        role = self._role_cache.get(s)
+    def role_of(self, node: Any, label: str = "") -> str:
+        endpoint = role_endpoint(node, label)
+        role = self._role_cache.get(endpoint)
         if role is None:
-            from rules.roles import profile_role
-            role = self._roles.get(s) or profile_role(s, self._ctx, self._cuts)
-            self._role_cache[s] = role
+            role = profile_role(endpoint, self._ctx, self._cuts)
+            self._role_cache[endpoint] = role
         return role
 
     @staticmethod
@@ -132,7 +124,8 @@ class MatchIndex:
                 for pe in self.by_syscall.get(str(sc), ()):
                     if pe.login_skip or not pe.taint_ok:
                         continue
-                    if self.role_of(pe.s) == src_role and self.role_of(pe.d) == dst_role:
+                    if (self.role_of(pe.s, pe.get("src_label") or "") == src_role
+                            and self.role_of(pe.d, pe.get("dst_label") or "") == dst_role):
                         if admitted_flag:
                             record(pe.key, motif)
                             high |= pe.all_id_vars
@@ -152,13 +145,16 @@ class MatchIndex:
             admitted_flag = self.is_motif_admitted(motif, admitted=admitted)
             for pe1 in self.by_sys_role.get((sc1, r1), ()):
                 mid = pe1.d
-                if self.role_of(mid) != r_mid:
+                mid_kind = pe1.get("dst_label") or ""
+                if self.role_of(mid, mid_kind) != r_mid:
                     continue
                 t0_1 = pe1.e.get("t0") or 0
                 for pe2 in self.out.get(mid, ()):
-                    if pe2.sc != sc2:
+                    if pe2.sc != sc2 or (pe2.get("src_label") or "") != mid_kind:
                         continue
-                    if self.role_of(pe2.d) != r3:
+                    if len(pe1.key) == len(pe2.key) == 5 and pe1.key[4] != pe2.key[3]:
+                        continue
+                    if self.role_of(pe2.d, pe2.get("dst_label") or "") != r3:
                         continue
                     t1_2 = pe2.e.get("t1") or 0
                     if t0_1 > 0 and t1_2 > 0 and t0_1 > t1_2:

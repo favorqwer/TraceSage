@@ -9,13 +9,14 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import settings as cfg
 from rag.graph_retrieve import RuleGraphRetriever
 from rag.motif_likelihood import MotifLikelihoodIndex
-from rag.structure import StructureIndex, merge_rounds
+from rag.structure import StructureGraph, StructureIndex, merge_rounds
 
 TOPK_RULES = 5
 
 _BASE_RENDER = None
 _RETRIEVER: Optional[RuleGraphRetriever] = None
 _STRUCT: Optional[StructureIndex] = None
+_STRUCTURE_GRAPH: Optional[StructureGraph] = None
 _MOTIF_LR: Optional[MotifLikelihoodIndex] = None
 _SCENARIO = ""
 _RULE_CACHE: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
@@ -39,8 +40,20 @@ def set_parent_map(parent_map: Dict[str, str]) -> None:
     _EXPLICIT_PARENT_MAP = dict(parent_map or {})
 
 
+def prepare_structure(events, candidates) -> None:
+    global _STRUCTURE_GRAPH, _STRUCT
+    with _LOCK:
+        _STRUCTURE_GRAPH = StructureGraph(events, candidates) if cfg.rule_mix()[1] else None
+        _STRUCT = (
+            StructureIndex(_RETRIEVER, _STRUCTURE_GRAPH)
+            if _RETRIEVER is not None and _STRUCTURE_GRAPH is not None
+            else None
+        )
+
+
 def set_scenario(scenario: str, matcher: Any = None, parent_map: Optional[Dict[str, str]] = None) -> None:
-    global _SCENARIO, _RETRIEVER, _STRUCT, _MOTIF_LR, _RULE_CACHE, _EXPLICIT_MATCHER, _EXPLICIT_PARENT_MAP
+    global _SCENARIO, _RETRIEVER, _STRUCT, _STRUCTURE_GRAPH, _MOTIF_LR, _RULE_CACHE
+    global _EXPLICIT_MATCHER, _EXPLICIT_PARENT_MAP
     _SCENARIO = scenario
     if matcher is not None:
         _EXPLICIT_MATCHER = matcher
@@ -48,24 +61,30 @@ def set_scenario(scenario: str, matcher: Any = None, parent_map: Optional[Dict[s
         _EXPLICIT_PARENT_MAP = dict(parent_map)
     _RETRIEVER = None
     _STRUCT = None
+    _STRUCTURE_GRAPH = None
     _MOTIF_LR = MotifLikelihoodIndex(scenario)
     _RULE_CACHE = {}
 
 
 def close() -> None:
-    global _RETRIEVER, _STRUCT, _MOTIF_LR
+    global _RETRIEVER, _STRUCT, _STRUCTURE_GRAPH, _MOTIF_LR
     if _RETRIEVER is not None:
         _RETRIEVER.close()
         _RETRIEVER = None
     _STRUCT = None
+    _STRUCTURE_GRAPH = None
     _MOTIF_LR = None
 
 
 def _get_retriever() -> RuleGraphRetriever:
     global _RETRIEVER, _STRUCT
     if _RETRIEVER is None:
-        _RETRIEVER = RuleGraphRetriever(fold=_SCENARIO)
-        _STRUCT = StructureIndex(_RETRIEVER)
+        with _LOCK:
+            if _RETRIEVER is None:
+                retriever = RuleGraphRetriever(fold=_SCENARIO)
+                if _STRUCTURE_GRAPH is not None:
+                    _STRUCT = StructureIndex(retriever, _STRUCTURE_GRAPH)
+                _RETRIEVER = retriever
     return _RETRIEVER
 
 
@@ -105,6 +124,8 @@ def _rule_lines(item: Dict[str, Any], ranked: List[Dict[str, Any]],
                 "dst_role": str(h.get("dst_role") or ""),
             } for h in sorted(g.get("hops") or [], key=lambda h: int(h.get("index") or 0))],
         }
+        if rec.get("event_evidence"):
+            item["_rule_evidence"][rid]["event_evidence"] = rec["event_evidence"]
         prec_raw = m.get("precision")
         item["_rag_rules"].append({
             "motif_id": mid,
@@ -133,6 +154,9 @@ def _rule_lines(item: Dict[str, Any], ranked: List[Dict[str, Any]],
             BACKGROUND=int(m.get('background_hits') or 0),
             IGNORE=int(m.get('ignore_hits') or 0),
             SCENARIOS=len(m.get('support_scenarios') or [])))
+        if rec.get("event_evidence"):
+            events = " → ".join(str(ev["event_id"]) for ev in rec["event_evidence"])
+            lines.append(f"    原始事件编号 {events}")
         for hop in sorted(g.get("hops") or [], key=lambda h: int(h.get("index") or 0)):
             hop_syscalls = str(hop.get("syscall") or "").split("+")
             mark = (cfg.render_section("evidence_rule.md", "hop_mark")
@@ -152,7 +176,6 @@ def _card_lines(item: Dict[str, Any], records: Dict[Any, Any]) -> List[str]:
         return []
     retriever = _get_retriever()
     member_roles: set = set()
-    member_edges: List[tuple] = []
     rules_by_mid: Dict[str, Dict[str, Any]] = {}
 
     for triple in members:
@@ -163,12 +186,11 @@ def _card_lines(item: Dict[str, Any], records: Dict[Any, Any]) -> List[str]:
         s_src = str(edge.get("src") or "")
         s_dst = str(edge.get("dst") or "")
 
-        src_role = matcher.role_of(s_src)
-        dst_role = matcher.role_of(s_dst)
         src_label = str(edge.get("src_label") or "")
         dst_label = str(edge.get("dst_label") or "")
+        src_role = matcher.role_of(s_src, src_label)
+        dst_role = matcher.role_of(s_dst, dst_label)
         member_roles.add((src_role, sc, dst_role))
-        member_edges.append((s_src, sc, s_dst, src_role, dst_role, src_label, dst_label))
         key = (src_role, sc, dst_role)
 
         if key not in _RULE_CACHE:
@@ -214,8 +236,11 @@ def _card_lines(item: Dict[str, Any], records: Dict[Any, Any]) -> List[str]:
     cap_a = keep_a
     ranked_rules = sorted(rules_by_mid.values(), key=rule_rank)[:cap_a]
     total_rules = len(rules_by_mid)
-    if keep_b and _STRUCT is not None:
-        secondary = _STRUCT.rank(member_edges, keep_b)
+    if keep_b:
+        if _STRUCT is None:
+            raise RuntimeError("第二路规则检索缺少当前候选图的原始事件")
+        primary_ids = (rec["g"]["motif"]["motif_id"] for rec in ranked_rules)
+        secondary = _STRUCT.rank(members, keep_b, exclude=primary_ids)
         if secondary:
             total_rules += len(secondary)
             ranked_rules = merge_rounds(ranked_rules, secondary, cap_a, keep_b)
@@ -228,9 +253,11 @@ def _card_lines(item: Dict[str, Any], records: Dict[Any, Any]) -> List[str]:
     return lines
 
 
-def _context_lines(item: Dict[str, Any]) -> List[str]:
+def _context_lines(item: Dict[str, Any], records: Dict[Any, Any]) -> List[str]:
     parent_map = _EXPLICIT_PARENT_MAP or {}
-    parents = sorted({parent_map[p] for p in (item.get("programs") or []) if p in parent_map})
+    parents = sorted({parent_map[pid] for member in item.get("members", ())
+                      for pid in records.get(member, {}).get("member_processes", ())
+                      if pid in parent_map})
     lines: List[str] = []
     if parents:
         lines.append(cfg.render_section("listing_context.md", "process",
@@ -251,6 +278,6 @@ def render(items: List[Dict[str, Any]], records: Dict[Any, Any], ref_t: int, **k
         out.append(line)
         for item in items:
             if line.startswith(f"{item['id']}｜"):
-                out.extend(_context_lines(item))
+                out.extend(_context_lines(item, records))
                 out.extend(_card_lines(item, records))
     return "\n".join(out)

@@ -17,10 +17,12 @@ from core.reporting import (
     build_events_export,
     build_report_from_outcome,
     default_events_path,
+    report_edges,
     save_events_export,
     save_report,
 )
 from core.context import PipelineContext
+from llm.replay import TraceReplay
 
 
 def run(
@@ -75,10 +77,11 @@ def run(
             "subgraph_evidence": ctx.config.subgraph_evidence,
             "structured_output": ctx.config.structured_output,
             **({"replay_trace": ctx.replay_trace} if ctx.replay_trace else {}),
+            **({"resume_trace": ctx.resume_trace} if ctx.resume_trace else {}),
         },
     )
 
-    confirmed_edges_list = list(report["edges"])
+    confirmed_edges_list = report_edges(final_confirmed_map.values())
     unexcluded_edges_list = list(report["unexcluded"])
     report["edges"] = merge_report_edges(confirmed_edges_list + unexcluded_edges_list)
     if ctx.score_triplets:
@@ -89,6 +92,19 @@ def run(
     report["stats"]["llm_tokens_out"] = ctx.budget.tokens_out
     report["stats"]["prefilter_deferred_count"] = len(pruned_background)
     report["stats"]["postfilter_deferred_count"] = len(debris_pruned)
+    model_obj = getattr(deps, "model", None)
+    if isinstance(model_obj, TraceReplay):
+        report["rules_library"]["replay_mode"] = (
+            "relaxed_group_match" if model_obj.relaxed_batches > 0 else "exact_prompt_match"
+        )
+        report["stats"]["replay_exact_batches"] = model_obj.exact_batches
+        report["stats"]["replay_relaxed_batches"] = model_obj.relaxed_batches
+        report["stats"]["replay_relaxed_items"] = model_obj.relaxed_items
+        report["stats"]["replay_unmatched_items"] = model_obj.unmatched_items
+        if model_obj.relaxed_batches > 0:
+            report["rules_library"]["replay_note"] = (
+                "部分或全部批次因提示词或候选集变化按分组/成员复用历史判定，非新提示词下的大模型实测结果"
+            )
     if temporal_stats is not None:
         report["stats"]["temporal_pruning"] = temporal_stats
 
@@ -153,7 +169,7 @@ def run(
     if not ctx.score_triplets:
         return summary
     # 官方评分
-    gt_path = str(cfg.REPO_ROOT / f"groundtruth/{ctx.scenario}.groundtruth.json")
+    gt_path = str(cfg.REPO_ROOT / f"groundtruth/sysdig/subgraph/{ctx.scenario}.groundtruth.json")
     ev = scorer.evaluate(ctx.out_path, gt_path, scenario=ctx.scenario)
 
     recall_pct = ev["recall"] * 100

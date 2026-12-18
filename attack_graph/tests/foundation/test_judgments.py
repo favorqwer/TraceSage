@@ -66,12 +66,14 @@ class EventRulingTest(unittest.TestCase):
     def test_zero_byte_read(self) -> None:
         for rel in ("f2p", "n2p"):
             for syscall in ("read", "recvfrom"):
-                for nbytes in (0, -1, None):
+                for nbytes in (0, -1):
                     ruling = J.event_ruling(rel, syscall, nbytes)
                     self.assertIn("no_expand", ruling.effects, (rel, syscall, nbytes))
 
-    def test_non_empty_read_is_expanded(self) -> None:
-        self.assertNotIn("no_expand", J.event_ruling("f2p", "read", 4096).effects)
+    def test_positive_or_unknown_bytes_do_not_match_zero_byte_rules(self) -> None:
+        for rel, syscall in (("f2p", "read"), ("n2p", "recvfrom")):
+            for nbytes in (4096, None):
+                self.assertNotIn("no_expand", J.event_ruling(rel, syscall, nbytes).effects)
 
     def test_setup_operations_are_not_delivery(self) -> None:
         for rel in ("p2f", "p2n"):

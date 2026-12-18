@@ -27,7 +27,7 @@ def run(ctx: PipelineContext) -> Tuple[
         ctx.scenario, return_deps=True, log=lambda s: None
     )
     anchor_triples = [tuple(t) for t in closure_stats.get("anchor_triples") or []]
-    anchor_keys = {tuple(t) for t in anchor_triples}
+    anchor_keys = {tuple(t) for t in closure_stats.get("anchor_keys", anchor_triples)}
 
     # 3. 锚点事实确认
     final_confirmed: Dict[Tuple[Any, Any, Any], Dict[str, Any]] = {}
@@ -40,6 +40,8 @@ def run(ctx: PipelineContext) -> Tuple[
             rec["decision_source"] = "anchor"
             rec["reason"] = "告警事实锚点 (POI)"
             final_confirmed[k] = rec
+    if anchor_keys != final_confirmed.keys():
+        raise RuntimeError("告警原始端点无法回配到候选边")
 
     pool = CandidatePool(raw_edges)
     tf = pool.facts

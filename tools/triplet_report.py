@@ -1,11 +1,15 @@
 """Collapse report rows without losing the event references and rule evidence."""
+from collections import Counter
 from collections.abc import Iterable
 
 
 def record_attributes(edge: dict) -> dict:
     if (edge.get("instances") or 0) > 1 or len(edge.get("event_ids") or ()) > 1:
         return {}
-    return {name: edge[name] for name in ("bytes", "duration_ns") if edge.get(name) is not None}
+    attrs = {name: edge[name] for name in ("bytes", "duration_ns") if edge.get(name) is not None}
+    if (edge.get("observations") or {}).get("bytes_unknown"):
+        attrs.pop("bytes", None)
+    return attrs
 
 
 def merge_report_edges(edges: Iterable[dict]) -> list[dict]:
@@ -52,6 +56,15 @@ def refresh_event_totals(edges: list[dict], events: list[dict]) -> None:
         edge = edges[index]
         edge["instances"] = len(distinct)
         edge["bytes"] = sum(event.get("bytes") or 0 for event in records)
+        observations: Counter[str] = Counter()
+        for event in records:
+            if event.get("time_kind") == "point":
+                observations["point_times"] += 1
+                observations[str(event.get("effect") or "unknown")] += 1
+                if event.get("action") in ("read", "write", "send", "recv"):
+                    observations["bytes_known" if event.get("bytes_known") else "bytes_unknown"] += 1
+        if observations:
+            edge["observations"] = dict(observations)
         for target, source, choose in (("t0", "start_ns", min), ("t1", "end_ns", max)):
             times = [event[source] for event in records if event.get(source) is not None]
             if times:

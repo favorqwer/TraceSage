@@ -14,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 import llm.judge as bundles  # noqa: E402
 import llm.judge as items_mod  # noqa: E402
+from closure.fold import fold_records
 
 
 def record(src, syscall, dst, *, src_label="Process", dst_label="File", rels=("f2p",),
@@ -45,6 +46,39 @@ def sample_records():
 
 
 class LevelKeyTest(unittest.TestCase):
+    def test_observed_zero_and_unknown_bytes_are_reported_separately(self) -> None:
+        rows = [
+            {"event_id": eid, "rel": "f2p", "syscall": "read", "action": "read", "owner": "/bin/tool",
+             "other": "/tmp/in", "other_label": "File", "process_id": "one", "time_kind": "point",
+             "starttime": eid, "endtime": eid, "bytes": 0, "bytes_known": known}
+            for eid, known in enumerate((True, False), 1)
+        ]
+        records, _ = fold_records(rows)
+        levels = bundles.build_levels(records, records, bundles.LevelKey({"one": "/bin/tool"}))
+        item, = bundles.build_items(list(levels[0]), 0, levels, records, {}, samples=1, next_id=lambda: "B1")
+        self.assertEqual(item["observations"], {"point_times": 2, "unknown": 2, "bytes_known": 1, "bytes_unknown": 1})
+        text = bundles.render([item], records, 0, aggregate=True)
+        self.assertIn("已知 0 B，另有 1 条字节数未知", text)
+        self.assertIn("结果未知 2 条", text)
+
+    def test_same_program_instances_remain_distinct_at_the_leaf(self) -> None:
+        process_one = "host||7|10|subject-one"
+        process_two = "host||7|10|subject-two"
+        rows = [
+            {"event_id": eid, "rel": "p2f", "syscall": "write", "owner": "/bin/tool",
+             "other": "/tmp/out", "other_label": "File", "process_id": process,
+             "starttime": eid, "endtime": eid, "src_host": "host", "dst_host": "host"}
+            for eid, process in enumerate((process_one, process_two), 1)
+        ]
+        records, _ = fold_records(rows, by_instance=True)
+        levels = bundles.build_levels(records, records, bundles.LevelKey({
+            process_one: "/bin/tool", process_two: "/bin/tool",
+        }))
+        self.assertEqual([len(level) for level in levels], [1, 1, 1, 1, 2])
+        self.assertEqual({tuple(edge["event_ids"]) for edge in records.values()}, {(1,), (2,)})
+        legacy, _ = fold_records(rows)
+        self.assertEqual(list(legacy), [("/bin/tool", "write", "/tmp/out")])
+
     def test_partition_and_refinement(self) -> None:
         records, program_of = sample_records()
         levels = bundles.build_levels(set(records), records, bundles.LevelKey(program_of))

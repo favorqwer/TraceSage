@@ -17,7 +17,7 @@ from core.stages import s4_decision  # noqa: E402
 from llm import judge as judging_mod  # noqa: E402
 from llm.client import LlmBudget, LlmRequestLimit, _invoke_with_retry  # noqa: E402
 from llm.guard import enforce_citations  # noqa: E402
-from llm.replay import INPUT_PROTOCOL, TraceReplay, request_sha256  # noqa: E402
+from llm.replay import INPUT_PROTOCOL, TraceReplay, TraceResume, request_sha256  # noqa: E402
 from test_judge_pass import ScriptedBundleModel, build_record  # noqa: E402
 
 
@@ -35,7 +35,7 @@ class TraceReplayTests(unittest.TestCase):
             ]
             path.write_text("\n".join(map(json.dumps, payload)) + "\n", encoding="utf-8")
             replay = TraceReplay.from_file(path, expected_scenario="unit",
-                                           expected_model=self.trace_identity()["model"])
+                                           expected_model=self.trace_identity()["model"], strict=True)
             self.assertEqual(replay.order_members(set(first + second)), first + second)
             self.assertEqual(replay.order_first_bundles({"later": second, "earlier": first}),
                              ["earlier", "later"])
@@ -50,6 +50,99 @@ class TraceReplayTests(unittest.TestCase):
             _invoke_with_retry(model, [], max_retries=1, request_budget=budget)
         self.assertEqual(budget.request_attempts, 1)
         self.assertEqual(model.invoke.call_count, 1)
+
+    def test_resume_restores_failed_first_level_batch_order_without_reusing_its_result(self) -> None:
+        identity = self.trace_identity()
+        failed = {"id": "B0001", "level": 0, "members": [("p", "write", "a")]}
+        passed = {"id": "B0002", "level": 0, "members": [("q", "write", "b")]}
+        verdict = {"id": "B0002", "verdict": "none", "reason": "irrelevant"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "interrupted.trace.jsonl"
+            rows = [
+                {**identity, "scenario": "unit", "items": [passed],
+                 "result": {"ok": True, "verdicts": {"B0002": verdict}}},
+                {**identity, "scenario": "unit", "items": [failed], "result": {"ok": False}},
+            ]
+            path.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+            resume = TraceResume.from_file(path, expected_scenario="unit",
+                                           expected_model=identity["model"], successful_only=True)
+            members = failed["members"] + passed["members"]
+            self.assertEqual(resume.order_members(set(members)), members)
+            self.assertEqual(resume.order_first_bundles({"passed": passed["members"], "failed": failed["members"]}),
+                             ["failed", "passed"])
+            self.assertEqual(resume.recorded_batches, 1)
+            fingerprint = identity["request_sha256"]
+            self.assertFalse(resume.has_batch([failed], fingerprint))
+            self.assertTrue(resume.has_batch([passed], fingerprint))
+            self.assertEqual(resume.judge_batch([passed], fingerprint)["verdicts"], {"B0002": verdict})
+            with self.assertRaisesRegex(RuntimeError, "避免重复调用"):
+                resume.has_batch([failed, passed], fingerprint)
+            with self.assertRaisesRegex(RuntimeError, "避免重复调用"):
+                resume.has_batch([passed], "another fingerprint")
+
+    def test_resume_accepts_repeated_identical_first_level_batch_in_merged_trace(self) -> None:
+        identity = self.trace_identity()
+        first = {"id": "B0001", "level": 0, "members": [("p", "write", "a")]}
+        second = {"id": "B0002", "level": 0, "members": [("q", "write", "b")]}
+        v1 = {"id": "B0001", "verdict": "all", "reason": "confirmed"}
+        v2 = {"id": "B0002", "verdict": "none", "reason": "irrelevant"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "merged.trace.jsonl"
+            rows = [
+                {**identity, "scenario": "unit", "items": [first], "result": {"ok": False}},
+                {**identity, "scenario": "unit", "items": [second],
+                 "result": {"ok": True, "verdicts": {"B0002": v2}}},
+                {**identity, "scenario": "unit", "items": [first],
+                 "result": {"ok": True, "verdicts": {"B0001": v1}}},
+                {**identity, "scenario": "unit", "items": [second],
+                 "result": {"ok": True, "verdicts": {"B0002": v2}}},
+            ]
+            path.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+            resume = TraceResume.from_file(path, expected_scenario="unit",
+                                           expected_model=identity["model"], successful_only=True)
+            self.assertEqual(resume.recorded_batches, 2)
+            fingerprint = identity["request_sha256"]
+            self.assertTrue(resume.has_batch([first], fingerprint))
+            self.assertEqual(resume.judge_batch([first], fingerprint)["verdicts"], {"B0001": v1})
+
+            conflict_path = pathlib.Path(folder) / "conflict.trace.jsonl"
+            conflict_rows = [
+                {**identity, "scenario": "unit", "items": [first],
+                 "result": {"ok": True, "verdicts": {"B0001": v1}}},
+                {**identity, "scenario": "unit",
+                 "items": [{"id": "B0001", "level": 0, "members": [("other", "write", "c")]}],
+                 "result": {"ok": True, "verdicts": {"B0001": v1}}},
+            ]
+            conflict_path.write_text("\n".join(map(json.dumps, conflict_rows)) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "首层束编号无效或重复"):
+                TraceResume.from_file(conflict_path, expected_scenario="unit",
+                                      expected_model=identity["model"], successful_only=True)
+
+    def test_prepare_structure_refreshes_struct_after_retriever_init_and_report_counts_instances(self) -> None:
+        from core import render as rag_render
+        from core.reporting import build_report
+        from closure.traversal import Event
+
+        # 1) build_report aligns confirmed_count with candidate_key instances
+        e1 = {"src": "/bin/sh", "syscall": "write", "dst": "/tmp/a", "src_label": "Process",
+              "dst_label": "File", "candidate_key": ("/bin/sh", "write", "/tmp/a", "Process:h:p1", "File:h:/tmp/a")}
+        e2 = {"src": "/bin/sh", "syscall": "write", "dst": "/tmp/a", "src_label": "Process",
+              "dst_label": "File", "candidate_key": ("/bin/sh", "write", "/tmp/a", "Process:h:p2", "File:h:/tmp/a")}
+        rep = build_report("unit", [e1, e2], [e1], [e2])
+        self.assertEqual(rep["stats"]["confirmed_count"], 2)
+        self.assertEqual(len(rep["edges"]), 2)
+
+        # 2) prepare_structure updates _STRUCT even if _RETRIEVER already exists
+        fake_retriever = Mock()
+        ev = Event(1, "p2f", "write", 4, 10, 10, "p1", "/bin/sh", "/tmp/a", "File", src_host="h", dst_host="h")
+        cand = [{"src": "/bin/sh", "syscall": "write", "dst": "/tmp/a", "rels": ["p2f"], "event_ids": [1]}]
+        with patch.object(rag_render, "_RETRIEVER", fake_retriever), \
+             patch.object(rag_render, "_STRUCT", None), \
+             patch.object(rag_render, "_STRUCTURE_GRAPH", None), \
+             patch.object(rag_render.cfg, "rule_mix", return_value=(3, 2)):
+            rag_render.prepare_structure([ev], cand)
+            self.assertIsNotNone(rag_render._STRUCT)
+            self.assertIs(rag_render._STRUCT.retriever, fake_retriever)
 
     def trace_identity(self):
         model = judging_mod.cfg.llm_model()
@@ -148,7 +241,7 @@ class TraceReplayTests(unittest.TestCase):
                 TraceReplay.from_file(trace_file, expected_scenario="s2",
                                       expected_model=self.trace_identity()["model"])
             replay = TraceReplay.from_file(trace_file, expected_scenario="s1",
-                                           expected_model=self.trace_identity()["model"])
+                                           expected_model=self.trace_identity()["model"], strict=True)
             with self.assertRaises(RuntimeError):
                 replay.judge_batch([{"id": "B0002", "level": 0, "size": 1, "members": [("x", "read", "y")]}],
                                    self.trace_identity()["request_sha256"])
@@ -156,10 +249,62 @@ class TraceReplayTests(unittest.TestCase):
                 judging_mod.judge_bundles(
                     replay, [{"id": "B0001", "level": 0, "members": [("a", "write", "b")]}],
                     "changed input", budget=LlmBudget())
+            relaxed = TraceReplay.from_file(trace_file, expected_scenario="s1",
+                                            expected_model=self.trace_identity()["model"])
+            res = judging_mod.judge_bundles(
+                relaxed, [{"id": "B0009", "level": 0, "members": [("a", "write", "b")]}],
+                "changed input", budget=LlmBudget())
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["_replay_relaxed"])
+            self.assertEqual(res["verdicts"]["B0009"]["verdict"], "all")
+            self.assertEqual((relaxed.exact_batches, relaxed.relaxed_batches, relaxed.relaxed_items), (0, 1, 1))
+            unseen_res = judging_mod.judge_bundles(
+                relaxed, [{"id": "B0010", "level": 0, "members": [("x", "read", "y")]}],
+                "changed input", budget=LlmBudget())
+            self.assertTrue(unseen_res["ok"])
+            self.assertEqual(unseen_res["verdicts"], {})
+            self.assertEqual(relaxed.unmatched_items, 1)
             trace_file.write_text(json.dumps({"scenario": "s1"}) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "协议"):
                 TraceReplay.from_file(trace_file, expected_scenario="s1",
                                       expected_model=self.trace_identity()["model"])
+
+    def test_relaxed_replay_synthesizes_from_member_verdicts_when_bundle_changes(self) -> None:
+        m_all = ("p", "write", "/a")
+        m_none = ("p", "write", "/b")
+        m_new = ("p", "write", "/c")
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "trace.jsonl"
+            rows = [
+                {**self.trace_identity(), "scenario": "unit",
+                 "items": [{"id": "B0001", "level": 0, "members": [m_all, m_none]}],
+                 "result": {"ok": True, "verdicts": {"B0001": {"id": "B0001", "verdict": "mixed", "reason": "split"}}}},
+                {**self.trace_identity(), "scenario": "unit",
+                 "items": [
+                     {"id": "B0002", "level": 1, "members": [m_all]},
+                     {"id": "B0003", "level": 1, "members": [m_none]},
+                 ],
+                 "result": {"ok": True, "verdicts": {
+                     "B0002": {"id": "B0002", "verdict": "all", "reason": "attack"},
+                     "B0003": {"id": "B0003", "verdict": "none", "reason": "benign"},
+                 }}},
+            ]
+            path.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+            replay = TraceReplay.from_file(path, expected_scenario="unit",
+                                           expected_model=self.trace_identity()["model"])
+            ordered = replay.order_members({m_all, m_new})
+            self.assertEqual(ordered, [m_all, m_new])
+            self.assertEqual((replay.extra_members, replay.unmatched_members), (1, 1))
+            mixed_res = judging_mod.judge_bundles(
+                replay, [{"id": "B0010", "level": 0, "members": [m_all, m_new]}], "changed", budget=LlmBudget())
+            self.assertEqual(mixed_res["verdicts"]["B0010"]["verdict"], "mixed")
+            leaf_res = judging_mod.judge_bundles(
+                replay, [{"id": "B0011", "level": 2, "members": [m_all]},
+                         {"id": "B0012", "level": 2, "members": [m_none]},
+                         {"id": "B0013", "level": 2, "members": [m_new]}], "changed", budget=LlmBudget())
+            self.assertEqual(leaf_res["verdicts"]["B0011"]["verdict"], "all")
+            self.assertEqual(leaf_res["verdicts"]["B0012"]["verdict"], "none")
+            self.assertNotIn("B0013", leaf_res["verdicts"])
 
     def test_failed_batch_replays_once_without_retry_overcount(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

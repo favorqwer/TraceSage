@@ -1,19 +1,34 @@
 """阶段 3：符号基模匹配、证据图谱索引与进程血缘拓扑表构建。"""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Set, Tuple
+from collections import defaultdict
+from typing import Any, Dict, List, Sequence, Tuple
 
-from domain.edge import edge_key
+from closure.traversal import Event
+from domain.edge import edge_key, is_derivation
 from domain.pool import CandidatePool
 from rules.online import MatchIndex
 from core.decoder import decode_motif
 from core.context import PipelineContext
 
 
+def process_parents(events: Sequence[Event]) -> Dict[str, str]:
+    """Resolve an observed parent by process instance, leaving ambiguous parents unknown."""
+    parents: Dict[str, Dict[str, str]] = defaultdict(dict)
+    for event in events:
+        if (is_derivation(event.rel) and event.action in {"exec", "clone", "fork", "vfork"}
+                and event.pid and event.other_process_id and event.pid != event.other_process_id
+                and (event.result is None or event.result >= 0)):
+            parents[event.pid][event.other_process_id] = event.other
+
+    return {child: f"{name} [{parent}]" for child, options in parents.items() if len(options) == 1
+            for parent, name in options.items()}
+
+
 def run(
     ctx: PipelineContext,
     clean_unexcluded: List[Dict[str, Any]],
-    raw_edges: List[Dict[str, Any]],
+    closure_events: Sequence[Event],
     pool: CandidatePool,
     tf: Any,
     rule_lib_tuple: Tuple[Any, Any, Any, Any],
@@ -45,14 +60,7 @@ def run(
         }
     ctx.rule_evidence_map = rule_evidence_map
 
-    # 进程血缘拓扑表构建
-    parent_map: Dict[str, str] = {}
-    for e in raw_edges:
-        if e.get("syscall") in ("execve", "clone"):
-            p_src = str(e.get("src", ""))
-            p_dst = str(e.get("dst", ""))
-            if p_src and p_dst and p_src != p_dst:
-                parent_map[p_dst] = p_src
+    parent_map = process_parents(closure_events)
     ctx.parent_map = parent_map
 
     ambiguous_candidates = [e for e in clean_unexcluded if edge_key(e) not in final_confirmed]

@@ -55,7 +55,7 @@ def rule_kg_dir() -> Path:
     return RULE_KG_DIR
 
 def groundtruth_dir() -> Path:
-    return REPO_ROOT / "groundtruth"
+    return REPO_ROOT / "groundtruth" / "sysdig" / "subgraph"
 
 def fold_library_dir() -> Path:
     return RULE_KG_DIR / "fold-libraries"
@@ -367,6 +367,7 @@ class Scenario:
     name: str
     database: str
     poi: EndpointSpec
+    graph: Optional[Path] = None
 
 
 def _endpoint_spec(node: Any) -> EndpointSpec:
@@ -403,10 +404,15 @@ def load_scenario(name: str, path: Optional[Path] = None) -> Scenario:
     if name not in raw:
         raise KeyError(f"未知场景 {name}；可选：{sorted(raw.keys())}")
     node = raw[name]
+    source = SCENARIOS_FILE if path is None else Path(path)
+    graph = (source.parent / node["graph"]).resolve() if node.get("graph") else None
+    if graph is not None and graph.suffix.lower() != ".tsg":
+        raise ValueError(f"场景 {name} 的 graph 必须指向 .tsg 文件：{graph}")
     return Scenario(
         name=name,
         database=str(node["database"]),
         poi=_endpoint_spec(node["poi"]),
+        graph=graph,
     )
 
 

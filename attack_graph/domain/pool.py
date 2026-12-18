@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from domain.edge import edge_key
 from domain.keys import path_part, process_identity_variants
 from domain.network import find_local_ips, socket_ips
 from domain.taxonomy import (
@@ -158,7 +159,7 @@ class CandidatePool:
             pe.d = str(e.get("dst") or "")
             pe.sc = str(e.get("syscall") or "")
             pe.pid = str(e.get("process_id") or "")
-            pe.key = (pe.s, pe.sc, pe.d)
+            pe.key = edge_key(e)
             pe.login_skip = any(path_part(pe.s).startswith(p) or path_part(pe.d).startswith(p)
                                 for p in LOGIN_MACHINERY_PREFIXES)
             pe.taint_ok = bool(self.facts.is_tainted_proc(pe.pid)

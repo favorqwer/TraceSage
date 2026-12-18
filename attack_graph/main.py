@@ -20,6 +20,7 @@ from llm.guard import enforce_citations  # noqa: E402
 from core.context import PipelineConfig, PipelineContext  # noqa: E402
 from core.runner import InvestigationRunner  # noqa: E402
 from core.bundling import LevelKey, build_levels, program_table  # noqa: E402
+from domain.edge import edge_key  # noqa: E402
 
 
 def _configure_rag() -> PipelineConfig:
@@ -54,9 +55,12 @@ def _guarded_judge_bundles(model, items, listing, *, budget):
 
 def run_scenario(scenario: str, *, output: str | None = None,
                  fold: str | None = None, replay_trace: str | None = None,
+                 resume_trace: str | None = None,
                  request_limit: int | None = None, score_triplets: bool = True) -> dict:
     """执行一个场景的正式调查。"""
     global _ORIGINAL_JUDGE_BUNDLES
+    if resume_trace and (replay_trace or not request_limit):
+        raise ValueError("恢复判定需要明确的请求额度，且不能与离线重放一起启用")
     cfg.load_dotenv()
     if request_limit is not None and (request_limit <= 0 or cfg.llm_sdk_retries()):
         raise ValueError("请求预算模式需要正数上限，且接口 SDK 的内部重试必须关闭")
@@ -80,6 +84,7 @@ def run_scenario(scenario: str, *, output: str | None = None,
         fold_lib_path=fold_path,
         out_path=str(out_path),
         replay_trace=replay_trace,
+        resume_trace=resume_trace,
         config=cfg_obj,
         score_triplets=score_triplets,
     )
@@ -103,13 +108,16 @@ def main() -> int:
                         help="折库路径（默认 output/rule-kg/v1/fold-libraries/<场景>.json）")
     parser.add_argument("--replay-trace", default=None,
                         help="从已有 .trace.jsonl 重放大模型判定，跳过真实 LLM 调用")
+    parser.add_argument("--resume-trace", help="仅恢复之前成功且请求完全一致的批次，继续调用模型补齐剩余判定")
     parser.add_argument("--preflight", action="store_true",
                         help="执行候选抽取与证据准备，输出模型批次的结构上界")
     parser.add_argument("--request-limit", type=int, help="模型请求达到上限即停止运行")
     parser.add_argument("--external-event-scoring", action="store_true", help="保存原生调查结果，由调用方执行事件级评分")
     args = parser.parse_args()
+    if args.resume_trace and (args.replay_trace or not args.request_limit):
+        parser.error("--resume-trace 需要明确的 --request-limit，且不能和 --replay-trace 同时使用")
     if args.preflight:
-        if args.output or args.replay_trace or args.request_limit is not None:
+        if args.output or args.replay_trace or args.resume_trace or args.request_limit is not None:
             parser.error("--preflight 不接受运行输出、重放或模型额度参数")
         cfg.load_dotenv()
         rag_render.set_scenario(args.scenario)
@@ -122,7 +130,7 @@ def main() -> int:
             deps, _, anchors, _, _, _, _, _, _, candidates = InvestigationRunner().prepare(ctx)
             if not anchors:
                 raise RuntimeError(f"未能定位告警锚点：{args.scenario}")
-            triples = {(row["src"], row["syscall"], row["dst"]) for row in candidates}
+            triples = {edge_key(row) for row in candidates}
             inv = deps.record
             eligible = triples.intersection(inv.edges)
             levels = build_levels(eligible, inv.edges, LevelKey(program_table(inv.process_context)))
@@ -139,6 +147,7 @@ def main() -> int:
         return 0
     result = run_scenario(
         args.scenario, output=args.output, fold=args.fold, replay_trace=args.replay_trace,
+        resume_trace=args.resume_trace,
         request_limit=args.request_limit, score_triplets=not args.external_event_scoring,
     )
     print("RAG_RESULT " + json.dumps(result, ensure_ascii=False))

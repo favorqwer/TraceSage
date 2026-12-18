@@ -31,7 +31,7 @@ class Event:
     规则命中与否不在这里预存：影响往回走的判定在取边时按边的形状现算并缓存（见 `include`）。
     """
 
-    __slots__ = ("event_id", "rel", "syscall", "bytes", "start", "end", "pid", "owner",
+    __slots__ = ("event_id", "rel", "syscall", "bytes", "bytes_known", "time_kind", "start", "end", "pid", "owner",
                  "other", "other_label", "other_process_id", "effect",
                  "action", "result", "has_start", "has_end",
                  "src_host", "dst_host", "src_kind", "dst_kind",
@@ -44,11 +44,14 @@ class Event:
                  action: str = "", result: Optional[int] = None,
                  has_start: bool = True, has_end: bool = True,
                  src_host: str = "", dst_host: str = "",
-                 src_kind: Optional[str] = None, dst_kind: Optional[str] = None) -> None:
+                 src_kind: Optional[str] = None, dst_kind: Optional[str] = None,
+                 bytes_known: bool = True, time_kind: str = "") -> None:
         self.event_id = event_id
         self.rel = rel
         self.syscall = syscall
         self.bytes = bytes
+        self.bytes_known = bytes_known
+        self.time_kind = time_kind
         self.start = start
         self.end = end
         self.pid = pid
@@ -214,7 +217,8 @@ def run_closure(source: GraphSource, seeds: list[Event], *, poi_t0: int = 0,
             prev.support |= mask
             return False
         # 判据在这里第一次生效：命中 no_expand 的读事件（当前只有零字节读）边照收，但不展开对象
-        no_expand = "no_expand" in event_ruling(ev.rel, ev.syscall, ev.bytes).effects
+        nbytes = ev.bytes if ev.bytes_known or ev.time_kind != "point" else None
+        no_expand = "no_expand" in event_ruling(ev.rel, ev.syscall, nbytes).effects
         ev.dist = dist
         ev.via_kind, ev.via_key = via_kind, via_key
         ev.support = mask
@@ -327,6 +331,7 @@ def _to_rows(events: list[Event]) -> list[dict[str, Any]]:
             "rel": ev.rel, "owner": ev.owner, "other": ev.other, "other_label": ev.other_label,
             "event_id": ev.event_id,
             "starttime": ev.start, "endtime": ev.end, "syscall": ev.syscall, "bytes": ev.bytes,
+            "bytes_known": ev.bytes_known, "time_kind": ev.time_kind,
             "effect": ev.effect,
             "action": ev.action, "result": ev.result,
             "has_start": ev.has_start, "has_end": ev.has_end,

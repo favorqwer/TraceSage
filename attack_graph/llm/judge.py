@@ -21,12 +21,13 @@ from domain.edge import (
     DERIVATION_REL,
     PRODUCER_RELS,
     content_triple_of,
+    edge_key,
     labels_of,
 )
 from llm.text import rel_time, short
 from llm.verdict import parse_bundle_verdicts
 from llm.client import BudgetCallback, call_json, make_model
-from llm.replay import TraceReplay, request_sha256
+from llm.replay import TraceReplay, TraceResume, request_sha256
 
 # ==== 1. 束划分与结构闸门（已委托至 core.bundling 实现高内聚） ====
 from core.bundling import (  # noqa: F401
@@ -114,17 +115,31 @@ def fmt_bytes(value: Any) -> str:
     return f"{n} B"
 
 
+def observation_bytes(record: dict[str, Any]) -> str:
+    counts = record.get("observations") or {}
+    known = counts.get("bytes_known", 0)
+    unknown = counts.get("bytes_unknown", 0)
+    if not counts or known and not unknown:
+        return fmt_bytes(record.get("bytes"))
+    if known:
+        return f"已知 {fmt_bytes(record.get('bytes'))}，另有 {unknown} 条字节数未知"
+    return f"{unknown} 条字节数未知" if unknown else "字节数不适用"
+
+
 def edge_line(mid: str, record: dict[str, Any], ref_t: int) -> str:
     """将一条样本边格式化为紧凑行。"""
     members = sorted(record.get("member_processes") or [])
+    observations = record.get("observations") or {}
+    time = rel_time(record.get("t0"), ref_t)
     return cfg.render_prompt(
         "listing_sample_edge.md",
         MID=mid, PROCESS=members[0] if members else "?",
         SRC_LABEL=record.get("src_label"), SRC=short(record.get("src"), 70),
         SYSCALL=record.get("syscall"),
         DST_LABEL=record.get("dst_label"), DST=short(record.get("dst"), 70),
-        INSTANCES=record.get("instances"), BYTES=record.get("bytes"),
-        TIME=rel_time(record.get("t0"), ref_t),
+        INSTANCES=record.get("instances"),
+        BYTES=observation_bytes(record) if observations else record.get("bytes"),
+        TIME=f"首个观测点 {time}" if observations.get("point_times") else time,
         DIST=record.get("dist"), VIA=short(record.get("via"), 30) or "终点事件",
     )
 
@@ -196,7 +211,7 @@ def _batch_tables(items: list[dict[str, Any]], scale_index: dict[str, dict[str, 
                 PROGRAMS=short(" / ".join(parent.get("programs") or [])
                                or cfg.render_section("listing_bundles.md", "no_owner"), 40),
                 SYSCALL=parent.get("syscall", ""), SIZE=parent.get("size", 0),
-                BYTES=fmt_bytes(parent.get("bytes", 0)), OBJECTS=parent.get("objects_n", 0),
+                BYTES=observation_bytes(parent), OBJECTS=parent.get("objects_n", 0),
                 VERDICT=VERDICT_TEXT.get(parent.get("verdict"), parent.get("verdict")),
                 REASON=short(parent.get("reason", ""), 50)
                 or cfg.render_section("listing_bundles.md", "no_reason")))
@@ -214,7 +229,7 @@ def _extra_lines(item: dict[str, Any], class_ids: dict[str, str], parent_ids: di
         tail = cfg.render_section("listing_bundles.md", "scale_class_tail",
                                   CLASS=class_ids[cls], RANK=stats['rank'], PCT=stats['pct'])
     lines = [cfg.render_section(
-        "listing_bundles.md", "scale", SIZE=item["size"], BYTES=fmt_bytes(item["bytes"]),
+        "listing_bundles.md", "scale", SIZE=item["size"], BYTES=observation_bytes(item),
         OBJECTS=item["objects_n"], CLASS_TAIL=tail)]
     parent = _parent_of(item)
     if parent:
@@ -251,6 +266,11 @@ def render(items: list[dict[str, Any]], records: dict[Any, Any], ref_t: int, *,
                        or cfg.render_section("listing_bundles.md", "no_dir")), SIZE=item["size"]))
         if aggregate:
             lines.extend(_extra_lines(item, class_ids, parent_ids, scale_index))
+        if observations := item.get("observations"):
+            lines.append(cfg.render_section(
+                "listing_bundles.md", "observations", SUCCESS=observations.get("success", 0),
+                FAILURE=observations.get("failure", 0), UNKNOWN=observations.get("unknown", 0),
+                POINTS=observations.get("point_times", 0)))
         if annotate and state is not None:
             hot_dirs = [d for d in item.get("all_dirs", []) if state.mark_dirs.get(d)]
             hot_programs = [p for p in item["programs"] if state.mark_programs.get(p)]
@@ -283,7 +303,10 @@ def judge_bundles(model: Any, items: list[dict[str, Any]], listing: str, *, budg
                   ) -> dict[str, Any]:
     """单批模型判定：发出 JSON 结构化请求并解析结论字典。"""
     if isinstance(model, TraceReplay):
-        return model.judge_batch(items, request_sha256(cfg.llm_model(), BUNDLE_SYSTEM, listing))
+        fingerprint = request_sha256(cfg.llm_model(), BUNDLE_SYSTEM, listing)
+        if not isinstance(model, TraceResume) or model.has_batch(items, fingerprint):
+            return model.judge_batch(items, fingerprint)
+        model = model.live_model
     config = {"callbacks": [BudgetCallback(budget, node="bundle")]}
     result = call_json(model, BUNDLE_SYSTEM, listing, config=config, role="bundle", request_budget=budget)
     if not result.get("_raw_ok", True):
@@ -316,7 +339,7 @@ def run_batches(deps: Any, items: list[dict[str, Any]], batches: list[list[dict[
                          state=state)
         result: dict[str, Any] = {}
         calls = 0
-        is_replay = isinstance(deps.model, TraceReplay)
+        is_replay = isinstance(deps.model, TraceReplay) and not isinstance(deps.model, TraceResume)
         attempts = 1 if is_replay else cfg.batch_attempts()
         for attempt in range(attempts):
             if stopped.is_set():
@@ -436,6 +459,8 @@ def _judge_pass(deps: "Deps", triples: set[Any], *, keyer: Any, state: Any,
             batches = batches[:keep]
 
         deps.log(f"  L{level + 1} {level_text}：{len(items)} 个束 / {len(batches)} 批（第 {pass_no} 轮）")
+        if isinstance(replay, TraceResume):
+            print(f"RESUME_PROGRESS level={level + 1} batches={len(batches)}", flush=True)
         verdicts, batch_stats = run_batches(
             deps, items, batches, inv, ref_t, level_name=level_text,
             scale_index=scale_index, aggregate=cfg.aggregate_enabled(), state=state
@@ -644,18 +669,23 @@ def _risk_key(members: list[Any], edges: dict[Any, Any], ref_t: int) -> tuple:
 # ==== 5. LLM 通道 ====
 class LlmJudge:
     """大语言模型候选边语义仲裁客户端。"""
-    def __init__(self, deps=None, max_calls=None, replay_trace: str | None = None):
+    def __init__(self, deps=None, max_calls=None, replay_trace: str | None = None, resume_trace: str | None = None):
         self.deps = deps
         self.replay_trace = replay_trace
         cfg.load_dotenv()
         self.max_calls = max_calls if max_calls is not None else cfg.bundle_cap_calls()
         if self.deps is not None:
-            if replay_trace:
+            if resume_trace or replay_trace:
                 scenario = getattr(getattr(self.deps, "record", None), "scenario", None) or ""
                 if not scenario:
                     raise ValueError("trace 重放缺少当前场景名")
-                self.deps.model = TraceReplay.from_file(
-                    replay_trace, expected_scenario=scenario, expected_model=cfg.llm_model())
+                if resume_trace:
+                    self.deps.model = TraceResume.from_file(resume_trace, expected_scenario=scenario,
+                                                           expected_model=cfg.llm_model(), successful_only=True)
+                    self.deps.model.live_model = make_model()
+                else:
+                    self.deps.model = TraceReplay.from_file(
+                        replay_trace, expected_scenario=scenario, expected_model=cfg.llm_model())
             elif self.deps.model is None:
                 self.deps.model = make_model()
 
@@ -671,7 +701,7 @@ class LlmJudge:
         triples_to_judge = set()
         missing_edges = []
         for e in ambiguous_candidates:
-            key = (e.get("src"), e.get("syscall"), e.get("dst"))
+            key = edge_key(e)
             if key in inv.edges:
                 triples_to_judge.add(key)
             else:
@@ -699,8 +729,15 @@ class LlmJudge:
             stats=stats, detail=detail, pass_no=1, cap_calls=self.max_calls
         )
         if isinstance(self.deps.model, TraceReplay):
-            if self.deps.model.replayed_batches != self.deps.model.recorded_batches:
+            rp = self.deps.model
+            if rp.strict and rp.replayed_batches != rp.recorded_batches:
                 raise RuntimeError("重放结束时仍有轨迹批次未使用")
+            if rp.relaxed_batches > 0:
+                self.deps.log(
+                    f"  [replay] 放宽重放完成：精确命中 {rp.exact_batches} 批，"
+                    f"按分组/成员复用历史判定 {rp.relaxed_batches} 批（{rp.relaxed_items} 个束，"
+                    f"未命中保守保留 {rp.unmatched_items} 个束；非新提示词实测）"
+                )
 
         elapsed = time.time() - t0
 

@@ -43,6 +43,7 @@ EXEC_SYSCALLS = ("execve",)
 READ_SYSCALLS = ("read", "open", "stat", "mmap_read", "sendfile")
 PRIV_SYSCALLS = ("chmod", "chown")
 NET_OUT_SYSCALLS = ("connect", "sendto", "send")
+RoleEndpoint = Tuple[str, str]
 
 
 @dataclass
@@ -87,9 +88,8 @@ class RoleContext:
     proc_instances: Dict[str, int] = field(default_factory=dict)   # 程序标识 → 不同 (pid,start_ns) 数
     file_writers: Dict[str, int] = field(default_factory=dict)     # 文件路径 → 写入者实例数
     net_peers: Dict[str, int] = field(default_factory=dict)        # 网络端点 → 不同对端数
-    in_edges: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
-    out_edges: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
-    labels: Dict[str, str] = field(default_factory=dict)           # 端点 → 顶点类型
+    in_edges: Dict[RoleEndpoint, List[Dict[str, Any]]] = field(default_factory=dict)
+    out_edges: Dict[RoleEndpoint, List[Dict[str, Any]]] = field(default_factory=dict)
 
     def to_cuts(self) -> RoleCuts:
         """按本池的分布算档位分界（中位数 / 95 分位）。"""
@@ -151,45 +151,47 @@ def _kind_of(endpoint: str, hint: str = "") -> str:
     return ""
 
 
+def role_endpoint(value: Any, label: str = "") -> RoleEndpoint:
+    endpoint = str(value or "")
+    return _kind_of(endpoint, label), endpoint
+
+
 def build_context(edges: Sequence[Dict[str, Any]]) -> RoleContext:
     """从一个候选池算出角色判定需要的统计量。"""
     ctx = RoleContext()
     seen_proc: Dict[str, set] = {}
     writers: Dict[str, set] = {}
     peers: Dict[str, set] = {}
-    pool = list(edges)
-
-    for e in pool:
+    for e in edges:
         sc = str(e.get("syscall") or "")
         src = str(e.get("src") or "")
         dst = str(e.get("dst") or "")
         pid = str(e.get("process_id") or "")
-        sl = str(e.get("src_label") or "")
-        dl = str(e.get("dst_label") or "")
+        source = role_endpoint(src, e.get("src_label") or "")
+        target = role_endpoint(dst, e.get("dst_label") or "")
         if src:
-            ctx.labels.setdefault(src, _kind_of(src, sl))
-            ctx.out_edges.setdefault(src, []).append(e)
+            ctx.out_edges.setdefault(source, []).append(e)
         if dst:
-            ctx.labels.setdefault(dst, _kind_of(dst, dl))
-            ctx.in_edges.setdefault(dst, []).append(e)
+            ctx.in_edges.setdefault(target, []).append(e)
 
         # 进程实例：以 process_id（含 pid+start_ns）为单位
-        for endpoint, label in ((src, sl), (dst, dl)):
-            if _kind_of(endpoint, label) == "Process":
+        for side, (label, endpoint) in (("src", source), ("dst", target)):
+            if endpoint and label == "Process":
                 key = _proc_key(endpoint)
                 bucket = seen_proc.setdefault(key, set())
-                ident = pid if (pid and endpoint == src) else endpoint
-                bucket.add(ident)
+                identities = {str(ident) for kind, ident in e.get(f"{side}_identities", ())
+                              if kind == "Process" and ident}
+                bucket.update(identities or {pid if side == "src" and pid else endpoint})
 
         # 文件写入者：写到该路径的不同进程实例
-        if sc in WRITE_SYSCALLS and dst:
+        if sc in WRITE_SYSCALLS and source[0] == "Process" and target[0] == "File":
             writers.setdefault(dst, set()).add(pid or f"{src}@{e.get('start_ns')}")
-        if sc in ("rename", "symlink") and src:
+        if sc in ("rename", "symlink") and source[0] == "File" and target[0] == "Process":
             writers.setdefault(src, set()).add(pid or f"{dst}@{e.get('start_ns')}")
 
         # 网络对端
-        for endpoint in (src, dst):
-            if "->" in endpoint:
+        for label, endpoint in (source, target):
+            if label == "Network":
                 peer = _peer_of(endpoint)
                 if peer:
                     peers.setdefault(endpoint, set()).add(peer)
@@ -227,8 +229,8 @@ def _sens_of(path: str) -> str:
 
 
 def _proc_role(s: str, ctx: RoleContext, cuts: RoleCuts) -> str:
-    out = [e.get("syscall") for e in ctx.out_edges.get(s, [])]
-    inn = [e.get("syscall") for e in ctx.in_edges.get(s, [])]
+    out = [e.get("syscall") for e in ctx.out_edges.get(("Process", s), [])]
+    inn = [e.get("syscall") for e in ctx.in_edges.get(("Process", s), [])]
     in_net = any(x == "accept" for x in inn)
     out_net = any(x in NET_OUT_SYSCALLS for x in out)
     direction = "both" if (in_net and out_net) else "in" if in_net else "out" if out_net else "none"
@@ -247,13 +249,13 @@ def _proc_role(s: str, ctx: RoleContext, cuts: RoleCuts) -> str:
 def _file_role(s: str, ctx: RoleContext, cuts: RoleCuts) -> str:
     p = _path_of(s)
     bits = []
-    ins = ctx.in_edges.get(s, [])
-    outs = ctx.out_edges.get(s, [])
+    ins = ctx.in_edges.get(("File", s), [])
+    outs = ctx.out_edges.get(("File", s), [])
     if any(e.get("syscall") in WRITE_SYSCALLS for e in ins):
         bits.append("w")
-    if any(e.get("syscall") in EXEC_SYSCALLS for e in ins):
+    if any(e.get("syscall") in EXEC_SYSCALLS for e in outs):
         bits.append("x")
-    if any(e.get("syscall") in READ_SYSCALLS for e in ins):
+    if any(e.get("syscall") in READ_SYSCALLS for e in outs):
         bits.append("r")
     if any(e.get("syscall") == "unlink" for e in outs + ins):
         bits.append("d")
@@ -268,8 +270,8 @@ def _net_role(s: str, ctx: RoleContext, cuts: RoleCuts) -> str:
 
     所以「入站」看它作为 src 的 accept 边，「出站」看它作为 dst 的 connect/send 边。
     """
-    outs = ctx.out_edges.get(s, [])
-    inn = ctx.in_edges.get(s, [])
+    outs = ctx.out_edges.get(("Network", s), [])
+    inn = ctx.in_edges.get(("Network", s), [])
     listened = any(e.get("syscall") == "accept" for e in outs)
     dialed = any(e.get("syscall") in NET_OUT_SYSCALLS for e in inn)
     direction = "both" if (listened and dialed) else "listen" if listened else "dial"
@@ -278,19 +280,17 @@ def _net_role(s: str, ctx: RoleContext, cuts: RoleCuts) -> str:
     return f"N.{direction}.{peers}"
 
 
-def profile_role(endpoint: str, ctx: RoleContext, cuts: RoleCuts,
-                 kind_hint: str = "") -> str:
+def profile_role(endpoint: RoleEndpoint, ctx: RoleContext, cuts: RoleCuts) -> str:
     """一个端点的多维角色编码。"""
-    s = str(endpoint)
-    kind = _kind_of(s, kind_hint) or ctx.labels.get(s, "")
-    if kind == "Network" or "->" in s:
+    kind, s = endpoint
+    if kind == "Network":
         return _net_role(s, ctx, cuts)
     if kind == "File":
         return _file_role(s, ctx, cuts)
     if kind == "Process":
         return _proc_role(s, ctx, cuts)
     # 类型未知时按结构猜：有出边就按进程，否则按文件
-    return _proc_role(s, ctx, cuts) if ctx.out_edges.get(s) else _file_role(s, ctx, cuts)
+    return _proc_role(s, ctx, cuts) if ctx.out_edges.get(endpoint) else _file_role(s, ctx, cuts)
 
 
 def merge_contexts(contexts: Iterable[RoleContext]) -> RoleContext:
@@ -306,6 +306,6 @@ def merge_contexts(contexts: Iterable[RoleContext]) -> RoleContext:
     return out
 
 
-def role_map(ctx: RoleContext, cuts: RoleCuts) -> Dict[str, str]:
+def role_map(ctx: RoleContext, cuts: RoleCuts) -> Dict[RoleEndpoint, str]:
     """全部已出现端点的角色，供形态挖掘与在线匹配共用。"""
-    return {ep: profile_role(ep, ctx, cuts, ctx.labels.get(ep, "")) for ep in ctx.labels}
+    return {ep: profile_role(ep, ctx, cuts) for ep in ctx.in_edges.keys() | ctx.out_edges.keys()}

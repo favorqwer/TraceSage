@@ -80,10 +80,20 @@ def endpoints_of(rel: str, src: str, dst: str) -> tuple[str, str, str]:
     return dst, src, src_label
 
 
-def edge_key(edge: dict[str, Any]) -> tuple[Any, Any, Any]:
-    """边的内容三元组键（报告与评分口径）。"""
+def instance_edge_key(contents: tuple[str, str, str], source: tuple[str, str], target: tuple[str, str],
+                      src_host: str, dst_host: str) -> tuple[str, ...]:
+    """Add both physical endpoints to the content triple for investigation."""
+    return (*contents, f"{source[0]}:{src_host}:{source[1]}", f"{target[0]}:{dst_host}:{target[1]}")
+
+
+def edge_key(edge: dict[str, Any]) -> tuple[Any, ...]:
+    """Candidate identity during investigation, with the legacy content triple as fallback."""
+    if key := edge.get("candidate_key"):
+        return tuple(key)
     return (edge.get("src"), edge.get("syscall"), edge.get("dst"))
 
 
-def triple(edge: dict[str, Any]) -> tuple[str, str, str]:
+def triple(edge: dict[str, Any]) -> tuple[str, ...]:
+    if key := edge.get("candidate_key"):
+        return tuple(key)
     return (edge.get("src", ""), edge.get("syscall", ""), edge.get("dst", ""))

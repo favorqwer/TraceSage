@@ -38,6 +38,7 @@ class PipelineContext:
     budget: LlmBudget = field(default_factory=LlmBudget)
     t0: float = field(default_factory=time.time)
     score_triplets: bool = True
+    resume_trace: Optional[str] = None
 
     # 运行期状态
     matcher: Optional[Any] = None

@@ -10,7 +10,7 @@ from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from domain.edge import labels_of, normalize_rel
+from domain.edge import edge_key, labels_of, normalize_rel
 from domain.keys import process_content_or_na, split_process_key
 
 EVENTS_EXPORT_FORMAT_VERSION = 1
@@ -34,10 +34,11 @@ def report_endpoint(value: Any, label: Any) -> Any:
     return value
 
 
-def _report_edges(edges: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+def report_edges(edges: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for edge in edges or []:
         rec = dict(edge)
+        rec.pop("candidate_key", None)
         rec["src"] = report_endpoint(rec.get("src"), rec.get("src_label"))
         rec["dst"] = report_endpoint(rec.get("dst"), rec.get("dst_label"))
         out.append(rec)
@@ -66,14 +67,14 @@ def build_report(
 
     unique_confirmed = {}
     for e in confirmed_edges:
-        key = (e.get("src"), e.get("syscall"), e.get("dst"))
+        key = edge_key(e)
         unique_confirmed[key] = e
 
     return {
         "scenario": scenario_name,
-        "edges": _report_edges(unique_confirmed.values()),
-        "unexcluded": _report_edges(unexcluded_edges),
-        "excluded": _report_edges(excluded_edges),
+        "edges": report_edges(unique_confirmed.values()),
+        "unexcluded": report_edges(unexcluded_edges),
+        "excluded": report_edges(excluded_edges),
         "stats": {
             "mode": mode,
             "confirmed_count": len(unique_confirmed),
@@ -244,6 +245,8 @@ def build_events_export(
                         "end_ns": ev.get("end_ns"),
                         "result": ev.get("result"),
                         "bytes": int(ev.get("bytes") or 0),
+                        "bytes_known": bool(ev.get("bytes_known", True)),
+                        "time_kind": str(ev.get("time_kind") or ""),
                         "effect": str(ev.get("effect") or ""),
                         "src_kind": str(ev["src_kind"]),
                         "src_key": str(ev["src_key"]),

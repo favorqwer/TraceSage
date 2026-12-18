@@ -26,7 +26,6 @@ if str(BASE_DIR) not in sys.path:
 import settings as cfg
 from domain.pool import TopologyFacts
 from domain.taxonomy import is_static_read_background
-from rules.legacy_roles import abstract_node_role
 from domain.keys import process_content_or_na, split_container, split_process_id
 from rules.online import MatchIndex, _key
 
@@ -187,38 +186,27 @@ class FrequentSubgraphMiner:
         入参的边与角色上下文来自同一个候选池，端点字符串天然一致，
         不会出现「标准答案格式查不到候选池统计」的问题。
         """
-        from rules.roles import role_map
+        from rules.roles import role_endpoint, role_map
 
         tables = {sc: role_map(contexts[sc], cuts) for sc in scenario_pos_edges}
         self.last_cuts = cuts
 
         pattern_scenarios_1hop: Dict[Tuple, Set[str]] = defaultdict(set)
-        for sc, edges in scenario_pos_edges.items():
-            table = tables[sc]
-            def role_of(ep: str) -> str:
-                r = table.get(ep)
-                if r is None:
-                    r = abstract_node_role(ep, edges)
-                return r
-            for e in edges:
-                pattern_scenarios_1hop[(role_of(e["src"]), e["syscall"], role_of(e["dst"]))].add(sc)
-
         pattern_scenarios_2hop: Dict[Tuple, Set[str]] = defaultdict(set)
         for sc, edges in scenario_pos_edges.items():
             table = tables[sc]
-            def role_of(ep: str) -> str:
-                r = table.get(ep)
-                if r is None:
-                    r = abstract_node_role(ep, edges)
-                return r
-            out_edges: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+            out_edges = defaultdict(list)
             for e in edges:
-                out_edges[e["src"]].append(e)
+                source = role_endpoint(e["src"], e.get("src_label") or "")
+                target = role_endpoint(e["dst"], e.get("dst_label") or "")
+                out_edges[source].append((e["syscall"], target))
+                pattern_scenarios_1hop[(table[source], e["syscall"], table[target])].add(sc)
             for e1 in edges:
-                mid = e1["dst"]
-                for e2 in out_edges.get(mid, []):
-                    pattern_scenarios_2hop[(role_of(e1["src"]), e1["syscall"], role_of(mid),
-                                            e2["syscall"], role_of(e2["dst"]))].add(sc)
+                source = role_endpoint(e1["src"], e1.get("src_label") or "")
+                mid = role_endpoint(e1["dst"], e1.get("dst_label") or "")
+                for syscall, target in out_edges.get(mid, ()):
+                    pattern_scenarios_2hop[(table[source], e1["syscall"], table[mid],
+                                            syscall, table[target])].add(sc)
 
         mined_motifs: List[Dict[str, Any]] = []
         motif_counter = 1
@@ -708,7 +696,7 @@ def _sha256_file(path: Path) -> str:
 def fingerprint(train_scenarios: Iterable[str]) -> Dict[str, Any]:
     gt: Dict[str, str] = {}
     for sc in sorted(train_scenarios):
-        path = REPO_ROOT / "groundtruth" / f"{sc}.groundtruth.json"
+        path = REPO_ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{sc}.groundtruth.json"
         if not path.is_file():
             raise RuntimeError(f"场景标准答案缺失，无法校验规则库：{path}")
         gt[sc] = _sha256_file(path)

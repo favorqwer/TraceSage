@@ -41,12 +41,13 @@ class InvestigationRunner:
 
         # 阶段 3: 证据匹配与拓扑血缘
         matcher, rule_evidence_map, parent_map, ambiguous_candidates = s3_evidence.run(
-            ctx, clean_unexcluded, raw_edges, pool, tf, rule_lib_tuple, final_confirmed
+            ctx, clean_unexcluded, deps.record.closure_events, pool, tf, rule_lib_tuple, final_confirmed
         )
 
         # 注册上下文到渲染器
         rag_render.set_matcher(matcher)
         rag_render.set_parent_map(parent_map)
+        rag_render.prepare_structure(deps.record.closure_events, clean_unexcluded)
         return (deps, final_confirmed, anchor_keys, pool, tf, rule_lib_tuple,
                 clean_unexcluded, pruned_background, rule_evidence_map, ambiguous_candidates)
 

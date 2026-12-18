@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
@@ -13,6 +14,7 @@ from domain.edge import (
     PRODUCER_RELS,
     SCENARIO_KIND_LABELS,
     content_triple_of,
+    instance_edge_key,
     is_derivation,
     labels_of,
     normalize_rel,
@@ -55,6 +57,8 @@ class CollapsedEdge:
     dist: int = 0
     via_kind: str = ""
     via_key: str = ""
+    candidate_key: tuple[str, ...] | None = None
+    observations: Counter[str] | None = None
 
     def via_text(self) -> str:
         """这条边从哪个顶点被回推出来（空 = 终点事件本身）。"""
@@ -83,6 +87,10 @@ class CollapsedEdge:
         }
         if with_event_ids:
             out["event_ids"] = self.event_ids
+        if self.candidate_key is not None:
+            out["candidate_key"] = self.candidate_key
+        if self.observations is not None:
+            out["observations"] = dict(self.observations)
         return out
 
 
@@ -105,8 +113,8 @@ def _other_identity(row: dict[str, Any]) -> tuple[str, str]:
     return label, str(row.get("other") or "")
 
 
-def fold(rows: Iterable[dict[str, Any]]) -> FoldResult:
-    """把事件实例折成内容三元组。
+def fold(rows: Iterable[dict[str, Any]], *, by_instance: bool = False) -> FoldResult:
+    """折叠重复事件。支持保留候选的两个原始端点。
 
     只合并不删边；唯一的例外是 `is_startup_dependency` 命中的行（进程启动期读入、且全图未被
     写入的标准动态共享库），命中条数记在 `dropped_startup_reads` 里，由调用方写进日志。
@@ -130,7 +138,7 @@ def fold(rows: Iterable[dict[str, Any]]) -> FoldResult:
             if pid and (pid not in proc_first_action or st < proc_first_action[pid]):
                 proc_first_action[pid] = st
 
-    table: dict[tuple[str, str, str], CollapsedEdge] = {}
+    table: dict[tuple[str, ...], CollapsedEdge] = {}
     raw = 0
     dropped = 0
     for row in rows_list:
@@ -151,7 +159,13 @@ def fold(rows: Iterable[dict[str, Any]]) -> FoldResult:
             row["rel"], row["syscall"], row["owner"], row["other"])
         # 两端标签用于消除 `/usr/bin/mv` 这类"既是进程又是文件"的内容歧义（与取边时的判定共用一份）
         _src_label, dst_label = labels_of(row["rel"])
-        key = (src, syscall, dst)
+        owner_ident = ("Process", pid)
+        other_ident = _other_identity(row)
+        src_ident, dst_ident = ((owner_ident, other_ident) if owner_is_source(rel)
+                                else (other_ident, owner_ident))
+        contents = (src, syscall, dst)
+        key = (instance_edge_key(contents, src_ident, dst_ident, row.get("src_host") or "",
+                                 row.get("dst_host") or "") if by_instance else contents)
         edge = table.get(key)
         if edge is None:
             edge = CollapsedEdge(
@@ -166,6 +180,7 @@ def fold(rows: Iterable[dict[str, Any]]) -> FoldResult:
                 via_kind=str(row.get("via_kind") or ""),
                 via_key=str(row.get("via_key") or ""),
                 channels=int(row.get("support") or 0),
+                candidate_key=key if by_instance else None,
             )
             table[key] = edge
         else:
@@ -177,17 +192,20 @@ def fold(rows: Iterable[dict[str, Any]]) -> FoldResult:
                 edge.via_key = str(row.get("via_key") or "")
         edge.instances += 1
         edge.bytes += max(0, int(row.get("bytes") or 0))
+        if row.get("time_kind") == "point":
+            if edge.observations is None:
+                edge.observations = Counter()
+            edge.observations["point_times"] += 1
+            edge.observations[str(row.get("effect") or "unknown")] += 1
+            if row.get("action") in ("read", "write", "send", "recv"):
+                byte_status = "bytes_known" if row.get("bytes_known") else "bytes_unknown"
+                edge.observations[byte_status] += 1
         edge.event_ids.append(int(row["event_id"]))
         edge.t0 = min(edge.t0, int(row["starttime"]))
         edge.t1 = max(edge.t1, int(row.get("endtime") or row["starttime"]))
         edge.rels.add(row["rel"])
         if row.get("process_id"):
             edge.members.add(str(row["process_id"]))
-        # 两端身份：属主那一端一定是进程（归属规则），另一端按标签取；标识为空就丢这一端
-        owner_ident = ("Process", str(row.get("process_id") or ""))
-        other_ident = _other_identity(row)
-        src_ident, dst_ident = ((owner_ident, other_ident) if owner_is_source(row["rel"])
-                                else (other_ident, owner_ident))
         if src_ident[1]:
             edge.src_identities.add(src_ident)
         if dst_ident[1]:
@@ -200,12 +218,13 @@ def fold_records(rows: Iterable[dict[str, Any]], *,
                  process_info_fn: Optional[Callable[[str], Any]] = None,
                  process_metas: Optional[dict[str, dict[str, Any]]] = None,
                  network_protocols: Optional[dict[str, str]] = None,
-                 ) -> tuple[dict[tuple[str, str, str], dict[str, Any]], dict[str, Any]]:
+                 by_instance: bool = False,
+                 ) -> tuple[dict[tuple[str, ...], dict[str, Any]], dict[str, Any]]:
     """一步直接折叠为带完整渲染上下文的候选三元组字典映射，消除上层二次循环包装。"""
-    folded = fold(rows)
+    folded = fold(rows, by_instance=by_instance)
     metas = process_metas or {}
     protocols = network_protocols or {}
-    records: dict[tuple[str, str, str], dict[str, Any]] = {}
+    records: dict[tuple[str, ...], dict[str, Any]] = {}
     for edge in folded.edges:
         rec = edge.to_dict(with_event_ids=True)
         if edge.via_kind == "Process" and process_info_fn:
@@ -331,11 +350,14 @@ def seed_events(deps: "Deps") -> list[Event]:
             owner=str(row.get("process_content") or ""), other=str(row.get("other") or ""),
             other_label=str(row.get("other_label")
                             or SCENARIO_KIND_LABELS.get(deps.scenario.poi.kind, "Network")),
-            effect=effect_name(effect_code(raw_res)),
+            other_process_id=str(row.get("other_process_id") or ""),
+            effect=str(row.get("effect", effect_name(effect_code(raw_res))) or ""),
             action=str(row.get("action") or ""),
             result=res_val,
             has_start=has_start,
             has_end=has_end,
+            bytes_known=bool(row.get("bytes_known", True)),
+            time_kind=str(row.get("time_kind") or ""),
             src_host=str(row.get("src_host") or ""),
             dst_host=str(row.get("dst_host") or ""),
             dst_kind=row.get("dst_kind"),
@@ -400,6 +422,8 @@ def _collect_raw_events_and_vertices(
             "end_ns": end_ns,
             "result": row.get("result"),
             "bytes": int(row.get("bytes") or 0),
+            "bytes_known": bool(row.get("bytes_known", True)),
+            "time_kind": str(row.get("time_kind") or ""),
             "effect": str(row.get("effect") or ""),
             "src_kind": src_kind,
             "src_key": src_key,
@@ -443,6 +467,8 @@ def event_to_raw_dict(ev: Event) -> dict[str, Any]:
         "end_ns": ev.end if ev.has_end else None,
         "result": ev.result,
         "bytes": ev.bytes,
+        "bytes_known": ev.bytes_known,
+        "time_kind": ev.time_kind,
         "effect": ev.effect,
         "src_kind": src_kind,
         "src_key": src_key,
@@ -490,6 +516,7 @@ def prepare(deps: "Deps") -> Prepared:
             process_info_fn=source.process_info,
             process_metas=metas,
             network_protocols=source.network_protocols(),
+            by_instance=inv.by_instance,
         )
         inv.edges.update(records)
     except BaseException:

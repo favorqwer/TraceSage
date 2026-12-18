@@ -60,7 +60,7 @@ def run(
 
     deps.budget = ctx.budget
     try:
-        llm_channel = LlmChannel(deps=deps, replay_trace=ctx.replay_trace)
+        llm_channel = LlmChannel(deps=deps, replay_trace=ctx.replay_trace, resume_trace=ctx.resume_trace)
         llm_results = llm_channel.judge(ambiguous_candidates, tf)
     finally:
         set_trace_sink(None)

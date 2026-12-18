@@ -11,6 +11,11 @@ from unittest.mock import patch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from rag.build_kg import build_all_folds, build_fold_kg
 from rag.stats import RuleStats
+from rag.structure import StructureGraph, StructureIndex
+from closure.traversal import Event
+from rules.offline import FrequentSubgraphMiner
+from rules.online import MatchIndex
+from rules.roles import build_context
 
 
 class RuleSnapshotTest(unittest.TestCase):
@@ -60,6 +65,46 @@ class RuleSnapshotTest(unittest.TestCase):
         written = json.loads((self.root / "out/folds/test-case.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["counts"], written["counts"])
         self.assertEqual(manifest["folds"]["test-case"]["train_scenarios"], ["training-case"])
+
+
+class GraphEvidenceTest(unittest.TestCase):
+    def test_file_read_and_exec_share_path_with_process_without_sharing_role(self):
+        edges = [
+            {"src": "/bin/tool", "dst": "/bin/tool", "syscall": syscall,
+             "src_label": "File", "dst_label": "Process"}
+            for syscall in ("execve", "read")
+        ]
+        match = MatchIndex(edges)
+        self.assertTrue(match.role_of("/bin/tool", "File").startswith("F.xr."))
+        self.assertTrue(match.role_of("/bin/tool", "Process").startswith("P.none.leaf."))
+        ctx = build_context(edges)
+        rules = FrequentSubgraphMiner().mine({"train": edges}, {"train": ctx}, ctx.to_cuts())
+        self.assertTrue(all(rule["hops"] == 1 and rule["src_role"].startswith("F.xr.")
+                            for rule in rules))
+
+    def test_structure_requires_same_process_and_strict_time_across_bundles(self):
+        class Retriever:
+            def all_motifs(self):
+                return [{"motif": {"motif_id": "M1"}, "hops": [
+                    {"src_role": "F.r", "syscall": "read", "dst_role": "P.none"},
+                    {"src_role": "P.out", "syscall": "sendto", "dst_role": "N.dial"},
+                ]}]
+
+        head = Event(1, "f2p", "read", 2, 10, 10, "first", "/bin/tool", "/src", "File",
+                     src_host="host", dst_host="host")
+        candidates = [
+            {"src": "/src", "dst": "/bin/tool", "syscall": "read", "rels": ["f2p"], "event_ids": [1]},
+            {"src": "/bin/tool", "dst": "local->remote", "syscall": "sendto", "rels": ["p2n"], "event_ids": [2]},
+        ]
+        for process, timestamp, expected in (("second", 20, 1), ("first", 10, 1), ("first", 20, 2)):
+            with self.subTest(process=process, timestamp=timestamp):
+                tail = Event(2, "p2n", "sendto", 2, timestamp, timestamp, process, "/bin/tool",
+                             "local->remote", "Network", src_host="host", dst_host="host")
+                index = StructureIndex(Retriever(), StructureGraph([head, tail], candidates))
+                result, = index.rank([("/src", "read", "/bin/tool")], 1)
+                self.assertEqual(result["structure"], expected)
+                self.assertEqual([edge["event_id"] for edge in result["event_evidence"]],
+                                 [1, 2] if expected == 2 else [1])
 
 
 if __name__ == "__main__":

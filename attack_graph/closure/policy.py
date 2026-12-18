@@ -173,10 +173,10 @@ def event_ruling(rel: str, syscall: str, nbytes: object) -> Ruling:
     """事件判定：按表顺序取第一个命中。"""
     _table()
     try:
-        issued = int(nbytes or 0)
+        issued = int(nbytes) if nbytes is not None else None
     except (TypeError, ValueError):
-        issued = 0
-    key = (str(rel), str(syscall), tuple(issued <= step for step in _BYTE_STEPS))
+        issued = None
+    key = (str(rel), str(syscall), tuple(issued is not None and issued <= step for step in _BYTE_STEPS))
     cached = _EVT_CACHE.get(key)
     if cached is not None:
         return cached
@@ -186,7 +186,8 @@ def event_ruling(rel: str, syscall: str, nbytes: object) -> Ruling:
             continue
         if rule.match.get("syscalls") and str(syscall) not in rule.match["syscalls"]:
             continue
-        if rule.match.get("bytes_at_most") is not None and issued > int(rule.match["bytes_at_most"]):
+        max_bytes = rule.match.get("bytes_at_most")
+        if max_bytes is not None and (issued is None or issued > int(max_bytes)):
             continue
         result = Ruling(rule.id, rule.label, frozenset(rule.effects), rule.basis, rule.why)
         break

@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import ntpath
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from domain.edge import CHANNEL_BITS
@@ -80,13 +80,14 @@ class LevelKey:
         return tuple(sorted({self.program_of.get(str(m), str(m))
                              for m in record.get("member_processes") or ()}))
 
-    def keys(self, triple: tuple[str, str, str], record: dict[str, Any]) -> list[tuple]:
+    def keys(self, triple: tuple[str, ...], record: dict[str, Any]) -> list[tuple]:
         obj, label = object_side(record["src"], record["syscall"], record["dst"],
                                  str(record.get("src_label") or ""), str(record.get("dst_label") or ""))
         base = (self.programs(record), tuple(sorted(record.get("rels") or ())), str(record["syscall"]))
         k1 = base + (channel_class(record.get("channels")),)
         k2 = k1 + (dir_class(obj, label),)
-        return [base, k1, k2, k2 + (str(obj),), (triple,)]
+        target = (triple[3] if record.get("src_label") != "Process" else triple[4]) if len(triple) == 5 else str(obj)
+        return [base, k1, k2, k2 + (target,), (triple,)]
 
 
 def build_levels(triples: Iterable[tuple[str, str, str]], records: dict[Any, Any],
@@ -224,6 +225,11 @@ def build_items(keys: list[Any], level: int, levels: list[dict[Any, list[tuple]]
             "bytes": sum(int(records[t].get("bytes") or 0) for t in members),
             "sample": sample, "cmdlines": cmdlines,
         }
+        observations: Counter[str] = Counter()
+        for member in members:
+            observations.update(records[member].get("observations") or {})
+        if observations:
+            entry["observations"] = dict(observations)
         parent = parents.get(key)
         if parent:
             parent_item, parent_verdict, parent_reason = parent
@@ -236,6 +242,8 @@ def build_items(keys: list[Any], level: int, levels: list[dict[Any, list[tuple]]
                 "objects_n": parent_item["objects_n"], "t0": parent_item["t0"],
                 "t1": parent_item["t1"], "verdict": parent_verdict, "reason": parent_reason,
             }
+            if parent_item.get("observations"):
+                entry["parent"]["observations"] = parent_item["observations"]
         items.append(entry)
     return items
 

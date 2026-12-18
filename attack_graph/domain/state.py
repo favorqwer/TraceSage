@@ -42,22 +42,23 @@ class Investigation:
     poi_t0: int = 0
     poi_t1: int = 0
     poi_rows: list[dict[str, Any]] = field(default_factory=list)
+    by_instance: bool = False
     process_context: dict[str, dict[str, Any]] = field(default_factory=dict)
     closure_events: list[Any] = field(default_factory=list)
     tsg_path: str = ""
     raw_events: list[dict[str, Any]] = field(default_factory=list)
     vertex_attrs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    edges: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
-    origin: dict[tuple[str, str, str], str] = field(default_factory=dict)
-    confirmed: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
-    kept: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
-    excluded: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+    edges: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
+    origin: dict[tuple[str, ...], str] = field(default_factory=dict)
+    confirmed: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
+    kept: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
+    excluded: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
     entities: dict[str, dict[str, Any]] = field(default_factory=dict)
     links: list[tuple[str, str, str, str]] = field(default_factory=list)
     gaps: list[dict[str, Any]] = field(default_factory=list)
     hypotheses: list[dict[str, Any]] = field(default_factory=list)
 
-    def mark(self, keys: Iterable[tuple[str, str, str]], origin: str) -> None:
+    def mark(self, keys: Iterable[tuple[str, ...]], origin: str) -> None:
         if origin not in ("confirmed", "kept", "excluded"):
             raise ValueError(f"未知来路 {origin!r}")
         for key in keys:

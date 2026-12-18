@@ -90,15 +90,24 @@ def load_fold_rule_stats(scenario: str, fold_library_path: str | Path,
     """加载冻结覆盖表，按测场景去掉整块位，计算指定规则（默认 selected）的统计。"""
     from run_loo_folds import offsets_of
 
-    _name, _lib_path, payload, bm, _store = _load_frozen_cached()
-    _, offsets = offsets_of(payload, bm)
     path = Path(fold_library_path)
     if external_holdout:
-        if scenario in offsets or path.resolve() != _lib_path.resolve():
+        from rules.coverage import load_bitmaps
+
+        fold = json.loads(path.read_text(encoding="utf-8"))
+        train = fold.get("train_scenarios") or ()
+        if (not train or scenario in train or fold.get("test_scenario")
+                or set(train) != set(fold.get("pool_sizes") or ())):
             raise ValueError("外部测试只能读取不含测试场景的冻结全量规则库")
-        fold = payload
+        ref = str(fold.get("bitmaps_ref") or "")
+        if not ref or Path(ref).name != ref:
+            raise ValueError("外部测试规则库缺少同目录的规则统计位图")
+        bm = load_bitmaps(path.with_name(ref))
+        offsets_of(fold, bm)
         mask = fold_mask(int(bm["total"]), 0, 0)
     else:
+        _name, _lib_path, payload, bm, _store = _load_frozen_cached()
+        _, offsets = offsets_of(payload, bm)
         if scenario not in offsets:
             raise KeyError(f"场景不在冻结覆盖表中：{scenario}")
         mask = fold_mask(int(bm["total"]), int(offsets[scenario]), int(payload["pool_sizes"][scenario]))

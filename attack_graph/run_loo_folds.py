@@ -64,12 +64,16 @@ def die(msg):
 
 # ---------- 冻结产物 ----------
 
-def load_frozen():
-    name = (LIBDIR / "latest.txt").read_text(encoding="utf-8").strip()
-    lib_path = LIBDIR / name
+def load_frozen(lib_path=None):
+    if lib_path is None:
+        name = (LIBDIR / "latest.txt").read_text(encoding="utf-8").strip()
+        lib_path = LIBDIR / name
+    else:
+        lib_path = Path(lib_path).resolve()
+        name = lib_path.name
     payload = json.loads(lib_path.read_text(encoding="utf-8"))
     bm = load_bitmaps(lib_path.with_suffix(".bitmaps.bin"))
-    cov_path = LIBDIR / payload["coverage_table_ref"]
+    cov_path = lib_path.with_name(payload["coverage_table_ref"])
     store = CoverageStore.from_payload(
         json.loads(gzip.decompress(cov_path.read_bytes()).decode("utf-8")))
     if sum(payload["pool_sizes"][s] for s in payload["train_scenarios"]) != bm["total"]:
@@ -165,8 +169,7 @@ def build_fold_libraries(order, store, payload, bm, lib_name, wanted=None):
         edges = sh.edge_dicts()
         ctxs[name] = build_context(edges)
         keep = set(sh.pos)
-        pos_edges[name] = [{"src": e["src"], "syscall": e["syscall"], "dst": e["dst"]}
-                           for i, e in enumerate(edges) if i in keep]
+        pos_edges[name] = [e for i, e in enumerate(edges) if i in keep]
         del edges
         gc.collect()
     log(f"  上下文完成，用时 {time.time() - t0:.1f}s")
@@ -338,7 +341,7 @@ def evaluate(fold_libs, out_dir, mode="rules", keep_dir=None):
         ev_path = tmp / f"eval_{k}.json"
         subprocess.run([sys.executable, "tools/score_report_product.py",
                         "--report", str(rep_path),
-                        "--gt", f"groundtruth/{k}.groundtruth.json",
+                        "--gt", f"groundtruth/sysdig/subgraph/{k}.groundtruth.json",
                         "--json-out", str(ev_path)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         ev = json.loads(ev_path.read_text(encoding="utf-8"))["scenarios"][0]
@@ -420,12 +423,13 @@ def main():
     ap.add_argument("--mode", default="rules", choices=["rules", "hybrid"])
     ap.add_argument("--keep-reports", default="", help="把每折报告另存到这个目录")
     ap.add_argument("--only", default="", help="只跑一个场景")
+    ap.add_argument("--library", type=Path, help="用指定的冻结全量规则库计算留一折")
     ap.add_argument("--selftest", action="store_true",
                     help="只做冻结档位的位图重建与逐位断言，不重算、不评测")
     args = ap.parse_args()
 
     t_all = time.time()
-    lib_name, lib_path, payload, bm, store = load_frozen()
+    lib_name, lib_path, payload, bm, store = load_frozen(args.library)
     order, _ = offsets_of(payload, bm)
     log(f"冻结库：{lib_name}（形态 {len(payload['motifs'])} / 入选 {len(payload['selected'])} / "
         f"池子 {bm['total']} 条）")
@@ -445,8 +449,7 @@ def main():
         log(f"冻结档位的折：{[k.split('_')[0] for k in target]}（自检只验证其中一折）")
         k = target[0]
         nine = eight_nine[k]
-        pos_edges = {n: [{"src": e["src"], "syscall": e["syscall"], "dst": e["dst"]}
-                         for i, e in enumerate(store.shards[n].edge_dicts())
+        pos_edges = {n: [e for i, e in enumerate(store.shards[n].edge_dicts())
                          if i in set(store.shards[n].pos)] for n in nine}
         motifs = assign_ids(miner.mine(pos_edges, {n: ctxs[n] for n in nine},
                                        merge_contexts(ctxs[n] for n in nine).to_cuts()))
