@@ -216,6 +216,25 @@ def thinking_enabled() -> bool:
     return _pick_bool("judge", "thinking", False)
 
 
+_VALID_REASONING_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
+
+
+def reasoning_effort() -> str:
+    value = _raw("judge", "reasoning_effort")
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        _warn(f"judge.reasoning_effort 要字符串，现在写的是 {value!r}；忽略该设置")
+        return ""
+    normalized = value.strip().lower()
+    if not normalized:
+        return ""
+    if normalized not in _VALID_REASONING_EFFORTS:
+        _warn(f"judge.reasoning_effort 不支持 {value!r}；忽略该设置")
+        return ""
+    return normalized
+
+
 def batch_attempts() -> int:
     return _pick_int("judge", "batch_attempts", 2, 1)
 

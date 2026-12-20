@@ -11,9 +11,10 @@
 [judge]
 # 并发请求数上限。
 concurrency = 12
-# 模型是否先内部推理（官方接口上的那个字段）。开着实测：输出词数 7,453 → 26,446、
-# 判定耗时 74.6 秒 → 231.1 秒，而多出来的字是网关返回的推理文字、代码读不到，所以关掉。
+# 模型是否先内部推理（DeepSeek 系列关闭思考用；仅当未设置 reasoning_effort 且模型为 deepseek 系列时生效）。
 thinking = false
+# OpenAI 推理模型的思考强度档位（空字符串表示不传；gpt-6.2-sol 允许 low/medium/high/xhigh/max，最低为 low）。
+reasoning_effort = "low"
 # 一批最多尝试几次（首次 + 失败后重发），**不是**「重试几次」。
 batch_attempts = 2
 
@@ -54,7 +55,7 @@ warrant_rule = "deriv,proc"
 
 [render]
 # 判定理由长度。提示词按这个数字要求模型写理由，代码按同一个数字截断渲染出来的理由，只写这一处。
-reason_max_chars = 120
+reason_max_chars = 40
 
 [logging]
 # 所有只进日志、审计文件、原始输出样本的文字，统一按这个长度截断。

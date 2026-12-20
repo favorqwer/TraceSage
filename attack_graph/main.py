@@ -23,11 +23,11 @@ from core.bundling import LevelKey, build_levels, program_table  # noqa: E402
 from domain.edge import edge_key  # noqa: E402
 
 
-def _configure_rag() -> PipelineConfig:
+def _configure_rag(*, no_rules: bool = False) -> PipelineConfig:
     judge_mod.BUNDLE_SYSTEM = cfg.render_prompt(
         "system_judge.md", REASON_MAX_CHARS=str(cfg.reason_max_chars()))
     return PipelineConfig(
-        variant="v5_rag_hier",
+        variant="v5_hier_no_rules" if no_rules else "v5_rag_hier",
         use_motif_evidence=False,
         real_2hop=True,
         content_binding=False,
@@ -56,7 +56,8 @@ def _guarded_judge_bundles(model, items, listing, *, budget):
 def run_scenario(scenario: str, *, output: str | None = None,
                  fold: str | None = None, replay_trace: str | None = None,
                  resume_trace: str | None = None,
-                 request_limit: int | None = None, score_triplets: bool = True) -> dict:
+                 request_limit: int | None = None, score_triplets: bool = True,
+                 no_rules: bool = False) -> dict:
     """执行一个场景的正式调查。"""
     global _ORIGINAL_JUDGE_BUNDLES
     if resume_trace and (replay_trace or not request_limit):
@@ -64,7 +65,7 @@ def run_scenario(scenario: str, *, output: str | None = None,
     cfg.load_dotenv()
     if request_limit is not None and (request_limit <= 0 or cfg.llm_sdk_retries()):
         raise ValueError("请求预算模式需要正数上限，且接口 SDK 的内部重试必须关闭")
-    cfg_obj = _configure_rag()
+    cfg_obj = _configure_rag(no_rules=no_rules)
     fold_path = fold or str(cfg.fold_library_dir() / f"{scenario}.json")
     out_path = (Path(output).resolve() if output else
                 REPO_ROOT / "output" / "attack-graph-runs" / uuid4().hex / "report.json")
@@ -75,7 +76,9 @@ def run_scenario(scenario: str, *, output: str | None = None,
         raise FileExistsError(f"报告或分析记录已存在，请使用新的输出路径：{out_path}")
 
     _ORIGINAL_JUDGE_BUNDLES = judge_mod.judge_bundles
-    judge_mod.judge_bundles = _guarded_judge_bundles
+    if not no_rules:
+        judge_mod.judge_bundles = _guarded_judge_bundles
+    rag_render.set_rules_enabled(not no_rules)
     rag_render.set_base_render(judge_mod.render)
     rag_render.set_scenario(scenario)
 
@@ -113,6 +116,8 @@ def main() -> int:
                         help="执行候选抽取与证据准备，输出模型批次的结构上界")
     parser.add_argument("--request-limit", type=int, help="模型请求达到上限即停止运行")
     parser.add_argument("--external-event-scoring", action="store_true", help="保存原生调查结果，由调用方执行事件级评分")
+    parser.add_argument("--no-rules", action="store_true",
+                        help="消融模式：关闭训练折规则检索与引用校验，仅保留多级束聚合与后处理")
     args = parser.parse_args()
     if args.resume_trace and (args.replay_trace or not args.request_limit):
         parser.error("--resume-trace 需要明确的 --request-limit，且不能和 --replay-trace 同时使用")
@@ -149,6 +154,7 @@ def main() -> int:
         args.scenario, output=args.output, fold=args.fold, replay_trace=args.replay_trace,
         resume_trace=args.resume_trace,
         request_limit=args.request_limit, score_triplets=not args.external_event_scoring,
+        no_rules=args.no_rules,
     )
     print("RAG_RESULT " + json.dumps(result, ensure_ascii=False))
     return 0

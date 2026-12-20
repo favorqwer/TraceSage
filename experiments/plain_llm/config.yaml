@@ -11,8 +11,8 @@ max_tokens: null
 # 供应商要求的额外请求头；端点包含 opencode.ai 时自动补 x-opencode-session（与 provenance 基线一致）。
 extra_headers: {}
 opencode_session: ses_tracesage_plainllm
-# 额外请求体字段：当前模型默认关闭思考模式，与 provenance 基线同一口径。
-extra_body: {"thinking": {"type": "disabled"}}
+# 额外请求体字段：将推理强度固定在最低档 low，与主线保持一致。
+extra_body: {"reasoning_effort": "low"}
 # 部分 OpenAI 兼容服务不支持 response_format，默认关闭；打开后要求服务返回 JSON 对象。
 response_format_json: false
 

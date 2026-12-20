@@ -23,6 +23,12 @@ _RULE_CACHE: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
 _LOCK = threading.Lock()
 _EXPLICIT_MATCHER = None
 _EXPLICIT_PARENT_MAP: Dict[str, str] = {}
+_RULES_ENABLED = True
+
+
+def set_rules_enabled(enabled: bool) -> None:
+    global _RULES_ENABLED
+    _RULES_ENABLED = bool(enabled)
 
 
 def set_base_render(fn) -> None:
@@ -43,6 +49,10 @@ def set_parent_map(parent_map: Dict[str, str]) -> None:
 def prepare_structure(events, candidates) -> None:
     global _STRUCTURE_GRAPH, _STRUCT
     with _LOCK:
+        if not _RULES_ENABLED:
+            _STRUCTURE_GRAPH = None
+            _STRUCT = None
+            return
         _STRUCTURE_GRAPH = StructureGraph(events, candidates) if cfg.rule_mix()[1] else None
         _STRUCT = (
             StructureIndex(_RETRIEVER, _STRUCTURE_GRAPH)
@@ -62,18 +72,19 @@ def set_scenario(scenario: str, matcher: Any = None, parent_map: Optional[Dict[s
     _RETRIEVER = None
     _STRUCT = None
     _STRUCTURE_GRAPH = None
-    _MOTIF_LR = MotifLikelihoodIndex(scenario)
+    _MOTIF_LR = MotifLikelihoodIndex(scenario) if _RULES_ENABLED else None
     _RULE_CACHE = {}
 
 
 def close() -> None:
-    global _RETRIEVER, _STRUCT, _STRUCTURE_GRAPH, _MOTIF_LR
+    global _RETRIEVER, _STRUCT, _STRUCTURE_GRAPH, _MOTIF_LR, _RULES_ENABLED
     if _RETRIEVER is not None:
         _RETRIEVER.close()
         _RETRIEVER = None
     _STRUCT = None
     _STRUCTURE_GRAPH = None
     _MOTIF_LR = None
+    _RULES_ENABLED = True
 
 
 def _get_retriever() -> RuleGraphRetriever:
@@ -279,5 +290,8 @@ def render(items: List[Dict[str, Any]], records: Dict[Any, Any], ref_t: int, **k
         for item in items:
             if line.startswith(f"{item['id']}｜"):
                 out.extend(_context_lines(item, records))
-                out.extend(_card_lines(item, records))
+                if _RULES_ENABLED:
+                    out.extend(_card_lines(item, records))
+                else:
+                    item["_rag_rules"] = []
     return "\n".join(out)
