@@ -923,6 +923,35 @@ class TSGReader:
         slice_end = base_off + lo_u * rec_size
         yield from EDGE_RECORD.iter_unpack(self._mv[slice_start:slice_end])
 
+    def last_rel_start_at_most(
+        self, vid: int, hi: int, rel_codes: frozenset[int], *, outgoing: bool = False
+    ) -> Optional[int]:
+        """在指定顶点的有序邻接块内，查找 start_ns <= hi 且 rel_code 命中 rel_codes 的最晚 start_ns。
+
+        供前向种子探测在零 Event 构造、零属性解码下做严格数学等价判断：
+        存在 (lo, hi] 内满足条件的记录 <=> last_rel_start_at_most(vid, hi, rel_codes) > lo。
+        """
+        start_idx, count = self._adj_block(vid, outgoing=outgoing)
+        if count <= 0:
+            return None
+        rec_size = EDGE_RECORD.size
+        base_off = self._adj_off + start_idx * rec_size
+        mm = self._mm
+        unpack_i64 = _I64_STRUCT.unpack_from
+        lo_u, hi_u = 0, count
+        while lo_u < hi_u:
+            mid = (lo_u + hi_u) // 2
+            if unpack_i64(mm, base_off + mid * rec_size + _START_NS_OFFSET)[0] <= hi:
+                lo_u = mid + 1
+            else:
+                hi_u = mid
+        # EDGE_RECORD 中 rel_code 位于字节偏移 36 (<IIqqIIHHBB2x: 4+4+8+8+4+4+2+2=36)
+        for idx in range(lo_u - 1, -1, -1):
+            rec_off = base_off + idx * rec_size
+            if mm[rec_off + 36] in rel_codes:
+                return unpack_i64(mm, rec_off + _START_NS_OFFSET)[0]
+        return None
+
     def read_edge_extras(self, extra_off: int) -> dict[str, Any]:
         """按 1-based 偏移解码紧凑二进制边附加属性。"""
         if extra_off <= 0:
