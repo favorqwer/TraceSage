@@ -16,7 +16,7 @@ from rules_match import SCORING_PROTOCOL
 from parser.tsg_format import tsg_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMS = ("attack_graph", "provenance", "plain_llm", "engine")
+SYSTEMS = ("attack_graph", "plain_llm", "engine")
 COUNTS = ("steps_hit", "steps_total", "correct_edges", "reported_triples")
 
 
@@ -166,11 +166,10 @@ def stage_mainline_archive(run, result):
 
 def dependencies(scenario):
     graph_root = tsg_dir(ROOT)
-    rules_root = Path(os.environ.get("TRACESAGE_RULE_KG_DIR") or ROOT / "output/rule-kg/v1")
+    rules_root = Path(os.environ.get("TRACESAGE_RULE_KG_DIR") or ROOT / "output/rule-kg/v2")
     return (graph_root / f"{scenario}.tsg",
             ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json",
-            rules_root / "folds" / f"{scenario}.json",
-            ROOT / "output/provenance-baseline/distill/fold-libraries" / f"{scenario}.json")
+            rules_root / "knowledge_base.json")
 
 
 def main():
@@ -187,7 +186,7 @@ def main():
                                    or not args.run_timeout or args.run_timeout < 1):
         parser.error("主线独立验证需指定正数 --request-limit 和 --run-timeout")
     run = args.run_dir.resolve()
-    allowed = (ROOT / "output/attack-graph-runs" if args.attack_graph_only
+    allowed = (ROOT / "output/runs/attack-graph" if args.attack_graph_only
                else ROOT / "output/agent-vs-engine/triplet-v1")
     if run == allowed or not run.is_relative_to(allowed):
         parser.error("--run-dir 必须是三元组测试目录下的独立子目录")
@@ -206,12 +205,11 @@ def main():
     inputs = {str(path): sha256(path) for scenario in scenarios for path in dependencies(scenario)}
     root_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     code_paths = [
-        p for directory in ("tools", "attack_graph", "attack_path", "provenance", "parser",
+        p for directory in ("tools", "attack_graph", "attack_path", "parser",
                             "experiments/plain_llm", "experiments/DEPIMPACT/src",
                             "experiments/DEPIMPACT/baseline")
         for p in (ROOT / directory).rglob("*")
         if p.is_file() and p.suffix in (".py", ".toml", ".md", ".txt", ".java", ".yaml")
-        and "config/rules-library" not in p.as_posix()
     ]
     code_hashes = {str(path.relative_to(ROOT)): sha256(path) for path in sorted(set(code_paths))}
     run.mkdir(parents=True, exist_ok=False)
@@ -221,7 +219,7 @@ def main():
     results = {name: [] for name in selected_systems}
     from attack_path.diagnose import run_phase1_for_scenario
     for scenario in scenarios:
-        _, gt, _, fold = dependencies(scenario)
+        _, gt, _ = dependencies(scenario)
         for name in selected_systems:
             folder = run / name / scenario
             folder.mkdir(parents=True, exist_ok=False)
@@ -236,8 +234,8 @@ def main():
             else:
                 path = folder / "report.json"
                 command = [f"{name}/main.py", "--scenario", scenario, "--output", path]
-                if name == "provenance":
-                    command.extend(("--fold", fold))
+                if name == "attack_graph":
+                    command.extend(("--kb-mode", "full"))
             scene_timeout = timeout + 150 if name == "engine" else timeout
             if args.attack_graph_only:
                 if remaining_requests <= 0:

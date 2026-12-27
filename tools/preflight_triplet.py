@@ -24,8 +24,7 @@ def main():
     for scenario in scenarios:
         paths = (tsg_dir(ROOT) / f"{scenario}.tsg",
                  ROOT / "groundtruth" / "sysdig" / "subgraph" / f"{scenario}.groundtruth.json",
-                 ROOT / "output/rule-kg/v1/folds" / f"{scenario}.json",
-                 ROOT / "output/provenance-baseline/distill/fold-libraries" / f"{scenario}.json")
+                 ROOT / "output/rule-kg/v2/knowledge_base.json")
         for path in paths:
             if not path.is_file() or not path.stat().st_size:
                 failures.append(f"缺少输入：{path}")
@@ -36,8 +35,7 @@ def main():
     if not config.get("OPENAI_API_KEY"):
         failures.append("未配置模型 API 密钥")
     if not args.local_only:
-        old_scenarios = json.loads((ROOT / "provenance/config/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
-        databases = [old_scenarios[name]["database"] for name in scenarios]
+        databases = [scenarios[name]["database"] for name in scenarios]
         uri = config.get("NEO4J_URI") or "bolt://localhost:7687"
         auth = (config.get("NEO4J_USER") or "neo4j", config.get("NEO4J_PASSWORD") or "")
         try:
@@ -50,7 +48,6 @@ def main():
                         continue
                     driver.execute_query("RETURN 1 AS ok", database_=database)
                     print(f"场景库可读：{database}", flush=True)
-                driver.execute_query("RETURN 1 AS ok", database_="trace-rules-kg-v1")
         except Exception as error:
             failures.append(f"Neo4j 预检失败：{type(error).__name__}")
     for message in failures:

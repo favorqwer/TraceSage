@@ -6,23 +6,69 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
-ROOT = Path(__file__).resolve().parent.parent
-KG_DIR = ROOT / "output/rule-kg/v1"
+import sys
 
-def load_motifs(scenario: str) -> Dict[str, Dict[str, Any]]:
-    path = KG_DIR / "folds" / f"{scenario}.json"
-    kg = json.loads(path.read_text(encoding="utf-8"))
-    return {str(m["motif_id"]): m for m in kg.get("motifs") or []}
+ROOT = Path(__file__).resolve().parent.parent
+KG_PATH = ROOT / "output/rule-kg/v2/knowledge_base.json"
+if str(ROOT / "attack_graph") not in sys.path:
+    sys.path.insert(0, str(ROOT / "attack_graph"))
+from rule_engine.semantics import canonical_action  # noqa: E402
+
+
+def load_motifs(scenario: str = "", kb_path: Path = KG_PATH) -> Dict[str, Dict[str, Any]]:
+    kg = json.loads(kb_path.read_text(encoding="utf-8"))
+    items = kg.get("attack_motifs_2hop") or kg.get("motifs") or []
+    return {str(m["motif_id"]): m for m in items}
 
 def parse_syscall(edge: str) -> str:
     m = re.search(r"--(.+?)-->", edge)
     return m.group(1) if m else ""
 
-def hop_flags(motif: Dict[str, Any], syscall: str, src_role: str, dst_role: str) -> Tuple[bool, bool, bool]:
-    """返回 (是否有一跳精确对齐, 是否有 syscall 对齐, 是否有 syscall+单角色对齐)。"""
+def _infer_label(role: str, edge_part: str = "") -> str:
+    r = str(role or "")
+    if r.startswith("N:") or "->" in str(edge_part or ""):
+        return "Network"
+    if r.startswith("P:"):
+        return "Process"
+    if r.startswith("F:"):
+        return "File"
+    return ""
+
+
+def hop_flags(
+    motif: Dict[str, Any],
+    syscall: str,
+    src_role: str,
+    dst_role: str,
+    *,
+    edge_text: str = "",
+) -> Tuple[bool, bool, bool]:
+    """返回 (是否有一跳精确对齐, 是否有动作/syscall 对齐, 是否有动作+单角色对齐)。"""
+    exact = sys_ok = one_role = False
+    if "hop1" in motif and "hop2" in motif:
+        src_part, dst_part = "", ""
+        if "-->" in edge_text and "--" in edge_text:
+            left, _, dst_part = edge_text.partition("-->")
+            src_part = left.split("--", 1)[0].strip()
+            dst_part = dst_part.strip()
+        src_label = _infer_label(src_role, src_part)
+        dst_label = _infer_label(dst_role, dst_part)
+        act = canonical_action(syscall, src_label, dst_label, src_part, dst_part)
+        for hop in (motif["hop1"], motif["hop2"]):
+            if not isinstance(hop, (list, tuple)) or len(hop) != 3:
+                continue
+            a, h_act, b = str(hop[0]), str(hop[1]), str(hop[2])
+            if h_act != act and h_act != syscall:
+                continue
+            sys_ok = True
+            if a == src_role and b == dst_role:
+                exact = True
+            if a == src_role or b == dst_role:
+                one_role = True
+        return exact, sys_ok, one_role
+
     roles = motif.get("role_chain") or []
     syscalls = motif.get("syscall_chain") or []
-    exact = sys_ok = one_role = False
     for i, sc in enumerate(syscalls):
         if i + 1 >= len(roles):
             break
@@ -57,7 +103,13 @@ def main():
         lines += [f"## {i}. {scenario}", "", f"边：`{row['edge']}`", ""]
         for rank, candidate in enumerate(row["motif_details"][:3], 1):
             mid = candidate["motif_id"]
-            exact, syscall, partial = hop_flags(motifs[mid], parse_syscall(row["edge"]), row["src_role"], row["dst_role"])
+            motif = motifs.get(mid)
+            if motif is None:
+                lines.append(f"- 第 {rank} 项 `{mid}`：非知识库 2 跳基模（通用公理或历史条目），跳过 2 跳角色对齐。")
+                continue
+            exact, syscall, partial = hop_flags(
+                motif, parse_syscall(row["edge"]), row["src_role"], row["dst_role"], edge_text=row["edge"]
+            )
             lines.append(f"- 第 {rank} 项 `{mid}`：系统调用匹配={syscall}，两端角色匹配={exact}，至少一端角色匹配={partial}。")
         lines += ["", "人工判定：________", ""]
     args.out.parent.mkdir(parents=True, exist_ok=True)

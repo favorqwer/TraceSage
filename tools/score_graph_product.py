@@ -2,7 +2,7 @@
 """GT (ground truth) 召回/查准评估工具（只认 -v2 图模型）。
 
 用法:
-    python tools/score_graph_product.py output/engine-runs/new-parser-v2/<场景>/baseline.json \
+    python tools/score_graph_product.py output/runs/engine/<运行名>/<场景>/baseline.json \
         --gt groundtruth/sysdig/subgraph/<场景>.groundtruth.json [--database <场景库>] [--window SECONDS]
 
 输入:
@@ -41,10 +41,10 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
-sys.path.insert(0, str(ROOT / "provenance"))
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
 import rules_match as rm  # noqa: E402
-from domain.keys import path_part  # noqa: E402
+from rules_match import path_part  # noqa: E402
 # GT 文件与场景说明同放 groundtruth/sysdig/subgraph/。
 
 

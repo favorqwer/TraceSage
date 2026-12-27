@@ -55,17 +55,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "parser"))
-sys.path.insert(0, str(ROOT / "provenance"))
+if str(ROOT / "parser") not in sys.path:
+    sys.path.insert(0, str(ROOT / "parser"))
+if str(ROOT / "attack_graph") not in sys.path:
+    sys.path.append(str(ROOT / "attack_graph"))
 
 from parser.tsg_format import tsg_dir  # noqa: E402
 
 from provenance.core.syscalls import (  # noqa: E402
     CREATE_ALWAYS, OPEN_FAMILY, canonical_syscall,
 )
-from domain.keys import path_part  # noqa: E402
+from models import path_part  # noqa: E402
 
-SCENARIOS = ROOT / "provenance" / "config" / "scenarios.json"
+SCENARIOS = ROOT / "attack_graph" / "config" / "scenarios.json"
 
 _LABEL_TO_KIND = {"Process": "process", "File": "file", "Network": "network"}
 SCORING_PROTOCOL = "triplet-v1"
@@ -344,7 +346,7 @@ def scenario_database(scenario):
 
     默认按项目命名规范推导：attack-<场景名小写、下划线换连字符>-v2
     （例：9_Site_Defacement -> attack-9-site-defacement-v2）；
-    provenance/config/scenarios.json 里若显式登记了 database，则用它覆盖。
+    attack_graph/config/scenarios.json 里若显式登记了 database，则用它覆盖。
     """
     if not scenario:
         return None
