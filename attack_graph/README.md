@@ -1,107 +1,87 @@
 # Attack Graph：当前开发主线溯源图调查系统
 
-> **目录定位**：`attack_graph/` 是 TraceSage 当前主要开发与优化的溯源系统主线目录；原 `provenance/` 目录现保留作为历史冻结基线与备份（对应 `output/provenance-baseline/`）。
+> **目录定位**：`attack_graph/` 是 TraceSage 当前研究点一的溯源系统主线目录；历史冻结基线成绩只读归档于 `output/provenance-baseline/`。
 
 ## 1. 运行流程
 
-系统从外部提供的目标事件开始调查，直接从单文件全属性溯源图索引 `output/parser-v2/<场景名>.tsg`（`TSGSource`）定位 POI 并抽取候选边，运行时从本地隔离折快照 `output/rule-kg/v1/folds/<场景名>.json` 查询训练折规则，生成规则证据卡并交给大模型判定（全程零 Neo4j 运行）。
+系统从外部提供的目标事件开始调查，直接从单文件全属性溯源图索引 `output/parser-v2/<场景名>.tsg`（`TSGSource`）定位 POI 并抽取候选边，运行时加载统一单文件双向规则知识库 `output/rule-kg/v2/knowledge_base.json`（零 Neo4j、零留一折），由双向神经符号规则引擎与三级束聚合协同完成判定。
 
 ```text
 场景图与目标事件
-  → 反向候选抽取 → 静态初筛 → 五级束划分
-  → 训练折规则检索 → 大模型四值判定 → 规则引用校验
-  → 因果公理补全与纯化 → 后置剪枝 → 报告与官方评分
+  → 模块 1：反向因果闭包 + 统一前向补链 + 单次物理良性约简（输出规范候选图与单次写入集）
+  → 模块 2：双向神经符号证据引擎（11 类动作原语 + 7 类实例时序公理 + 两跳基模 → 只读边级证据索引）
+  → 模块 3：按对象用途三级分组 + 零权重最远点抽样 + 大模型四值仲裁 + 双向复核
+  → 模块 4：统一因果与精确单事件时序精炼（受控闭合 → 碎片与残余裁决 → 双向时序剪枝与同进程保护）→ 报告与评分
 ```
 
-一个束是同一程序、关系、系统调用及对象类别上的候选边组。判定为 all、none、mixed 或 unknown；后两种继续细分或保守保留。
+一个束是同一程序、关系、系统调用及对象类别上的候选边组。判定为 `all`、`none`、`mixed` 或 `unknown`；后两种继续细分或保守保留。
 
-## 2. 规则证据
+## 2. 双向神经符号规则引擎（`attack_graph/rule_engine/`）
 
-- 来源：排除测试场景后，由其余训练场景蒸馏得到的规则。规则为 Motif，规则中的单步为 Hop。
-- 第一路：按成员边的系统调用、源角色和目标角色查询。精确匹配要求三项一致；部分匹配要求系统调用和至少一端完整角色一致。
-- 第一路排序：对齐等级、命中成员数、训练折加权似然比、训练折查准率、攻击命中数、规则编号。
-- 第二路：按束内实际共用端点检查规则步骤能否连续走通，按走通程度、链长、训练折查准率和编号排序。
-- 名额：`PROV_RULE_MIX` 控制两路规则数量，默认 `3+0`；例如 `2+1` 表示第一路两条、第二路一条。参数来自 `settings.rule_mix()`。
-- 规则卡包含本束 R 编号、规则编号、对齐成员数、训练折统计及跳链。没有候选时显示“本束没有规则证据”，不生成编号。
-- 两路均检索相同的训练折规则，使用同一套 R 编号和引用校验。
+规则引擎由「两层知识表示 + 四个在线控制点」组成；命令行传入 `--no-rules` 时整体关闭这四个控制点，用于干净的消融实验：
 
-训练统计不保证当前场景正确；规则未命中不代表没有攻击。程序、对象、命令行和图上的实际行为仍是判定依据。
+1. **知识表示（零留一折、跨数据集可迁移）**
+   - **通用规则层（0 训练数据）**：7 类带进程实例与时间先后约束的跨平台通用攻击因果公理（`A1`–`A7`，覆盖落盘执行/脚本读取、外联实例派生 Shell、持久化篡改、凭证访问、临时空间投递与执行、活跃外联、数据加密破坏）与 4 类通用 POSIX 物理良性不变量（无载荷探针与无状态内核/总线伪对象、全图未污染只读静态资源与严格共享库、无后续消费的包解包/系统缓存与字节码/XDG 死端缓存、操作系统基础设施守护进程非执行内务与未污染登录横幅；不含针对特定桌面/浏览器软件的定制黑名单）。
+   - **统一单文件知识库（`output/rule-kg/v2/knowledge_base.json`）**：先将系统调用归一化为 11 类通用 POSIX 动作原语（`READ`/`WRITE`/`RENAME`/`DELETE`/`PRIV`/`EXEC`/`SPAWN`/`NET_IN`/`NET_OUT`/`EXIT`/`PROBE`），再从训练源数据集一次性蒸馏出跨数据集可复用的 2 跳攻击基模（带时序 `t0<=t1`、同进程实例连续性与高扇出进程枢纽防爆炸约束）和零攻击 1 跳良性基线。
+   - **规则库模式**：完整系统统一使用默认的 `--kb-mode full`，同时启用通用规则和单文件经验知识库。`--kb-mode universal` 仅供显式移除经验库的对照实验。
+2. **四个在线控制点**
+   - **控制点 1（Stage 3.5）**：分束前边级前置良性快通道，将物理安全良性边直接归入 `rule_v2_benign` 排除集合，不进入大模型批次，也不被阶段 6 重新捞回。
+   - **控制点 2（Stage 4）** 第一级按程序、关系、系统调用和对象用途分组，将本地套接字与日志分开。第二级按目录、主机对或管道对端细分，第三级按单边判断。预检和正式运行共用分组逻辑。启用规则时，除攻击证据和背景统计外，还展示同一主机上的进程交接、连接收发、监听和管道读写顺序。这些关系不能直接确认攻击边。
+   - **控制点 3（Stage 4.5）** 对所有层级复核。判整组无关时检查强攻击证据、关联事件和抽样未覆盖的连接活动。判整组相关时检查背景证据、未展示成员的差异、判定理由及所引用规则的覆盖范围。有冲突就转为混杂，能拆分的继续细分，单边交后续流程处理。越界或相互冲突的成员编号不能直接确认边。
+     - 每批轨迹的 `_rule_guard_stats` 分别用 `recheck_none`、`recheck_all`、`bad_witness` 记录额外复核的无关组、相关组和无效成员引用组。计数按组统计。历史回答只能用于核对程序行为，变更分组或提示词后须重新生成判定才能评估召回率与查准率。
+   - **控制点 4（Stage 5 & 6）**：阶段 5 因果补全基于进程实例→程序路径映射阻断系统监督/登录横幅/维护工具扩散，强制 RAW 写后读方向与时序连续，并尊重阶段 4 排除与安全良性防扩散守卫；阶段 6 保留业务文件 `mmap` 并对残余未决边执行规则裁决。
 
-## 3. 引用校验
+## 3. 统一单文件知识库构建（零留一折）
 
-仅检查 all 结论。有规则证据时，模型必须引用有效 `rule_id` 与整数 `hop`。跳号必须存在，系统调用必须与束一致；精确匹配要求同一成员边的两端角色一致，部分匹配要求至少一端一致。结构检索按其顶点类型匹配契约校验。
+```powershell
+& ./.venv/Scripts/python.exe tools/build_rule_kg_v2.py --out-dir output/rule-kg/v2
+```
 
-无证据且无引用时按事实判断；无证据却编造规则引用，或有证据但引用缺失、无效时，降级为 mixed。引用从独立字段和理由文本中的 R 编号提取。校验计数写入 `RAG_GUARD` 日志。
+该命令直接读取源场景的 `.tsg` 全属性图索引与对应 GT 标注，生成唯一单文件 `output/rule-kg/v2/knowledge_base.json` 与 `manifest.json`（零 Neo4j、零留一折、支持指定 `--scenario` 与 `--gt-dir` 切换或扩展训练数据源）。
 
 ## 4. 在线运行、免调用重放与评分
 
-重放按轨迹恢复首层分组和组内成员的原始顺序，随后校验场景、模型和完整请求指纹。图、规则、提示词或判定配置发生影响请求的变化时，重放会报错。重放只读取已记录的判定。
-
 ```powershell
-# 实时运行单场景（调用大模型判定）
-& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --output output/attack-graph-runs/check/report.json
+# 实时运行单场景（默认使用统一单文件知识库）
+& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --output output/runs/attack-graph/check/report.json
 
-# 基于已有 .trace.jsonl 免 API 重放判定（用于判定后剪枝阶段回归与消融，0 LLM 调用）
-& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --replay-trace output/attack-graph-baseline/traces/8_FTP_WeakCreds_WebShell_Exfiltration.trace.jsonl --output output/attack-graph-runs/check/report.json
+# 完整系统预检，展示加载数量、命中候选和场景来源
+& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --kb-mode full --preflight
+
+# 跨数据集零样本运行（DARPA E3 / E5，默认 --kb-mode full 加载 Sysdig 统一单库）
+& ./.venv/Scripts/python.exe attack_graph/main.py --scenario E3_THEIA_3.3_Firefox --scenarios-file attack_graph/config/scenarios_darpa.json --external-event-scoring --output output/runs/attack-graph/e3-firefox/report.json
+
+# 消融模式（完整关闭规则引擎四个控制点）
+& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --no-rules --output output/runs/attack-graph/check-norules/report.json
+
+# 零 LLM 调用预检（查看前置良性排除数与待判批次上界）
+& ./.venv/Scripts/python.exe attack_graph/main.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --preflight
 
 # 官方口径评分
-& ./.venv/Scripts/python.exe tools/score_report_product.py --report output/attack-graph-runs/check/report.json --gt groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
+& ./.venv/Scripts/python.exe tools/score_report_product.py --report output/runs/attack-graph/check/report.json --gt groundtruth/sysdig/subgraph/8_FTP_WeakCreds_WebShell_Exfiltration.groundtruth.json
 
 # 运行 foundation 基础单元测试与 tsg 引擎测试
 & ./.venv/Scripts/python.exe -m unittest discover -s attack_graph/tests/foundation -p "test_*.py"
 & ./.venv/Scripts/python.exe -m unittest discover -s parser/tests -p "test_tsg.py"
 ```
 
-默认结果目录为 `output/attack-graph-runs/<运行编号>/`；`attack_graph/` 的唯一正式基线归档至 `output/attack-graph-baseline/`。整体流程全程零 Neo4j：阶段 1（`intake.py` / `fold.py`）通过 `TSGSource` 从 `output/parser-v2/<场景名>.tsg` 离线定位 POI 并在内存保留原始单事件列表（`closure_events`）与当前 `tsg_path`；阶段 6 之后执行 `temporal_pruning.run_bidirectional` 直接复用阶段 1 内存单事件与 `TSGSource`（不再查询 Neo4j，也不再维护 `temporal_events.pkl`），阻断 `/dev/null`·广播总线·`systemd-*`·后台包更新守护进程与未确认包管理文件桥接，联合执行双向因果连通分量剪枝与时间窗进程保护；阶段 7（`s7_reporting.py` / `reporting.py`）在写聚合报告的同时，同目录同步导出伴生单事件明细 `<输出文件去后缀>.events.json.gz`（按 `(event_id, rel, identities)` 精确回配 `report_status`/`verdict`/`class`/`origin`/`reason`/`bundle_triple` 与去重 `entities` 表）。报告的 `edges` 是交给下游并用于评分的基础图，`unexcluded` 列出待复核保留边，`process_guard_evidence` 记录保护依据，`excluded` 记录被删边的事件编号与理由，`stats.temporal_pruning` 记录保护和剪枝数量。召回按标注步骤，查准按源、系统调用、目标三元组。
+## 5. 核心代码目录（3 个业务子包 + 根目录入口与真源，严格无环依赖）
 
-在线导航与碎片剪枝参数由 `attack_graph/config/navigator.toml` 统一配置（当前默认并发 `concurrency = 12`、单次请求超时 `timeout_seconds = 60`；发生限流或传输超时重试时 `llm/client.py` 输出 `[LLM_RETRY]` 日志；另含批大小、结构闸门、`[prune]` 包管理器词表与 FHS 静态资源子目录以及判定调用上限 `cap_calls`；`cap_calls = 0` 为默认的无上限模式，流程由 5 级拓扑划分与空拆/扇出闸门自收敛终止）。
+- 根目录入口、编排与公共真源：
+  - `main.py`：单场景 CLI 入口（支持 `--scenarios-file`、`--kb`、`--kb-mode full|universal`、`--no-rules`、`--preflight`、`--replay-trace`、`--resume-trace`、`--external-event-scoring`）。
+  - `pipeline.py`：端到端流水线编排（串联 `causal/`、`rule_engine/`、`bundle_judge/` 三大子包）。
+  - `reporting.py`：聚合报告落盘、`*.events.json.gz` 单事件明细导出与官方评分。
+  - `config_loader.py`：路径解析、`navigator.toml` 运行参数、`.env`、`scenarios.json` 与提示词模板加载。
+  - `models.py`：边方向契约、键规范、网络回环判定、运行态容器与调用预算。
+  - `os_ontology.py`：POSIX/Linux 程序、路径、系统调用词表与通用谓词唯一真源。
+- `causal/`（模块 1 & 4：因果图抽取、单次物理约简与统一因果时序精炼）：`tsg_source.py`（`.tsg` 零拷贝读取）、`traversal.py`（取数判据、反向闭包与统一前向补链）、`builder.py`（POI 定位、事件折叠与进程血缘表）、`heal.py`（受控因果闭合与伴随边纯化）、`debris.py`（统一物理前置约简与碎片过滤）、`temporal.py`（精确单事件双向时序可达剪枝与同进程保护）、`refiner.py`（模块 4 统一精炼入口）。
+- `rule_engine/`（模块 2：双向神经符号证据引擎）：`semantics.py`（11 类动作归一化与实例时序图语义摘要）、`axioms.py`（7 类实例时序攻击公理 `A1`–`A7` 与物理良性委托）、`knowledge_base.py`（单文件知识库与 2 跳基模线性匹配）、`controller.py`（只读 `EvidenceIndex` 产出与在线控制平面）。
+- `bundle_judge/`（模块 3：分级聚束与证据引导四值仲裁）：`clustering.py`（三级单调细化聚束与零权重字典序最远点抽样）、`gates.py`（统一结构门控与状态机）、`prompt.py`（单次遍历成型提示词渲染）、`client.py`（模型调用、四值解析与默认严格指纹 `.trace.jsonl` 重放）、`judge.py`（三级束并发推进与四值仲裁调度）。
+- `tools/build_rule_kg_v2.py`：单文件统一知识库构建脚本。
 
-## 5. 离线规则知识构建
+## 6. 边界与测量
 
-```powershell
-& ./.venv/Scripts/python.exe tools/build_rule_kg.py --fold-dir output/rule-kg/v1/fold-libraries --out output/rule-kg/v1
-```
-
-该命令生成本地隔离折规则知识快照 `output/rule-kg/v1/folds/<场景名>.json` 与 `manifest.json`，线上 `rag/graph_retrieve.py` 与 `rag/motif_likelihood.py` 直接读取该目录（零 Neo4j 连接）。规则节点只包含 Motif、Hop、Case，关系为 HAS_HOP、NEXT_HOP、DERIVED_FROM；全部按 fold 隔离。Case 是训练场景，保留其原有攻击阶段描述。在线规则检索不读取测试场景答案。（历史工具 `tools/build_rule_kg_neo4j.py` 仅保留作外部导入兼容，不再参与 `attack_graph/` 运行。）
-
-知识快照包含规则、规则步骤、训练场景、角色分界和规则统计。现有训练折的来源、规则准入和蒸馏过程不因检索代码变动而重新计算。
-
-## 6. 代码与工具
-
-- `main.py`：单场景入口（支持 `--replay-trace`）；`core/runner.py`：七阶段装配；`settings.py`：`GRAPH_STORE_DIR`（默认 `output/parser-v2/`）与 `RULE_KG_DIR`（默认 `output/rule-kg/v1`）路径解析。
-- `core/render.py`：规则检索结果和上下文渲染；`llm/guard.py`：规则引用校验；`llm/replay.py`：`.trace.jsonl` 免调用重放加载器。
-- `core/axioms.py`、`core/stages/s5_causal_heal.py`：因果公理补全、图内写入路径记录（`collect_written_paths`）与 `.so`/`.pyc`/启动配置运行时加载纯化。
-- `core/filters.py`、`core/stages/s6_pruning.py`：包管理碎片/基础设施辅助守护进程过滤与不复活已排除边规则。
-- `core/stages/temporal_pruning.py`、`core/stages/process_protection.py`、`closure/snapshot.py`（`TSGSource`）：阶段 1 内存单事件复用、双向因果连通分量剪枝与进程保护（零 Neo4j）。
-- `core/reporting.py`、`core/stages/s7_reporting.py`：聚合报告构建与伴生 `*.events.json.gz` 单事件明细导出。
-- `rag/graph_retrieve.py`、`structure.py`、`motif_likelihood.py`：基于 `output/rule-kg/v1/folds/<fold>.json` 的本地规则检索、结构匹配与训练折排序。
-- `rag/build_kg.py`、`schema.py`、`stats.py`：本地规则快照构建、结构定义与统计。
-- `tools/eval_graph_retrieval.py`：对照符号规则匹配结果检查检索覆盖，不计算攻击正确率。
-- `tools/audit_rag_entries.py`：规则入口和实际规则卡审计。
-- `tools/sample_evidence_audit.py`：抽样检查规则步骤与成员边的结构对齐。
-
-## 7. 边界与测量
-
-1. 规则证据是束级证据，不代表束内每条边都已独立验证。
-2. 规则库受训练场景限制；规则正确性没有独立完整的标准答案，不以规则候选覆盖代替攻击召回。
-3. 没有跨主机对端流量自动对齐模块；目标事件和跨主机关联属于外部输入边界。
-4. 模型单次运行存在波动。原 `provenance` 冻结基线成绩以 `output/provenance-baseline/OVERVIEW.md` 为准；`attack_graph/` 唯一正式基线固化在 `output/attack-graph-baseline/`（含 `reports_v2/`、`events_v2/` 与可离线重放的 `traces/`），日常测试与消融运行写 `output/attack-graph-runs/`。
-5. 场景测试、评分和汇总遵循 `docs/agents/test-runbook.md` 与 `docs/agents/evaluation-protocol.md`。
-
-## 8. 近期工程优化与重构说明
-
-相比原冻结基线分支，当前 `attack_graph/` 目录已完成以下 4 项核心工程改造与泛化优化：
-
-1. **彻底去 Neo4j 与单文件 `TSG2` 全属性图索引重构**（`parser/tsg_format.py`、`closure/snapshot.py`、`closure/intake.py`、`closure/fold.py`、`core/stages/temporal_pruning.py`、`rag/graph_retrieve.py`）：
-   - 废除运行期 Neo4j 场景库查询、`trace-rules-kg-v1` 规则库连接以及 `tmp/provenance/l1-index/` / `temporal_events.pkl` 二级缓存，全面切换为 `output/parser-v2/<场景名>.tsg`（`TSGReader`/`TSGSource` `mmap` 零拷贝读取）与本地规则快照 `output/rule-kg/v1/folds/<fold>.json`。
-   - 闭包遍历与时序剪枝统一采用 `(event_id, rel, syscall)` 三键去重匹配，避免同 `event_id` 的 `clone` 与 `execve` 等多系统调用边互相覆盖。
-   - 阶段 1 保留原始单事件列表（`closure_events`）与 `tsg_path` 于内存；阶段 6.5 直接复用内存事件执行双向时序剪枝（零数据库查询）；阶段 7 同步导出伴生事件级明细 `*.events.json.gz`（当前 10 场景正式基线合计 **1,664,502** 条保留单事件，完整携带 `decision_source`、`llm_bundle_id`、`llm_bundle_level`、`llm_bundle_size`、`llm_verdict`、`rag_rules` 与排除集合的 `prune_stage`）。
-2. **`.trace.jsonl` 逐批判定轨迹免调用重放**（`llm/replay.py`、`llm/judge.py`、`main.py --replay-trace`）：
-   - 按 `(level, sorted(members))` 复用已记录的批次模型判定与规则引用校验后结论，支持在不修改阶段 1–4 逻辑与输入时以 **0 LLM API 调用**复现并迭代测试阶段 5–7 后置剪枝逻辑（详见 `tests/foundation/test_trace_replay.py`）；10 场景基线轨迹已随正式基线统一归档至 `output/attack-graph-baseline/traces/`。
-3. **判定后纯化、不复活排除边与写入防投毒守卫**（`core/stages/s6_pruning.py`、`core/stages/s5_causal_heal.py`、`core/axioms.py`）：
-   - 取消阶段 6 将 `excluded_edges`、`pruned_background`、`unpromoted_ambiguous`、`debris_pruned` 塞回 `final_unexcluded` 的做法；统一过滤未确认态 `verdict == "none"`、`ioctl`/元数据探测调用以及 `.so`/`.pyc`/启动初始化配置读取。
-   - 新增 `collect_written_paths()` 检查：凡在图内曾被任何进程创建、写入或修改过的库文件与启动配置均受保护，防止借由伪装共享库或启动配置劫持的攻击被误剪。
-4. **双向因果分量剪枝与通用运维噪音隔离**（`core/stages/temporal_pruning.py` `run_bidirectional`、`core/filters.py`、`config/navigator.toml`、`core/runner.py`）：
-   - 反向可达遍历 `reachable()` 阻断 `/dev/null`·`/dev/zero`·`/dev/urandom` 等无状态设备、D-Bus/journal 广播套接字、`systemd-*` 基础设施守护进程、后台包更新守护进程及未确认包管理写桥接，防止无关进程借共读共享资源反向串联。
-   - 以反向可达点、图内已写持久化单元/账号修改、非包管理外联伴随变更以及非包管理交互 Shell 派生作为初始种子，沿 `exec`/`clone`/`fork`、反向 `exit` 子进程关联及写后读数据流正向扩展，同时将 `[prune]` 收敛至标准 FHS 静态子目录（不整片屏蔽 `/usr/share/`）。
-   - 验证结果（`attack_graph/tests/foundation` 128 项、`parser/tests/test_tsg.py` 2 项、`tools/tests` 8 项、`attack_path/tests` 40 项全过；2026-11-27 替换场景 9 为 `9_Site_Defacement` 并基于更新后的 `output/rule-kg/v1` 完成全 10 场景正式重跑评测）：合并步骤召回率 **98.18%（810/825）**，合并查准率 **45.43%（18,248/40,170）**，导出保留单事件 **1,664,502** 条，实时大模型调用 `663` 次（`677` 次请求含重试）。
+1. 运行时标注只用于独立评分。知识库由建库场景的图和标注离线生成。若当前场景参与建库，报告会记录 `in_sample_warning` 并输出 `IN_SAMPLE_WARNING`，这类结果按同源评测单独披露。
+2. 没有跨主机对端流量自动对齐模块；目标事件和跨主机关联属于外部输入边界。
+3. 历史正式基线归档于 `output/attack-graph-baseline/`，日常测试与消融运行写 `output/runs/attack-graph/`，不得覆盖既有基线。
+4. 场景测试、评分和汇总遵循 `docs/agents/test-runbook.md` 与 `docs/agents/evaluation-protocol.md`。

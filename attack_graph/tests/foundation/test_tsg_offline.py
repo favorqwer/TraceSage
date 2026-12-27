@@ -9,13 +9,12 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from closure import traversal as C  # noqa: E402
-from closure.fold import fold, seed_events  # noqa: E402
-from closure.intake import _anchor_triples  # noqa: E402
-from closure.snapshot import TSGSource  # noqa: E402
-from rag.graph_retrieve import RuleGraphRetriever  # noqa: E402
-from rag.motif_likelihood import MotifLikelihoodIndex  # noqa: E402
-import settings as cfg  # noqa: E402
+from causal import traversal as C  # noqa: E402
+from causal.builder import fold, seed_events  # noqa: E402
+from causal.builder import _anchor_triples  # noqa: E402
+from causal.tsg_source import TSGSource  # noqa: E402
+from rule_engine import SCHEMA_VERSION, UnifiedRuleKB  # noqa: E402
+import config_loader as cfg  # noqa: E402
 
 if str(cfg.REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(cfg.REPO_ROOT))
@@ -89,27 +88,120 @@ class TSGOfflineTests(unittest.TestCase):
             finally:
                 src.close()
 
-    def test_local_rule_retriever_and_likelihood_zero_neo4j(self) -> None:
-        fold = "1_Web_Exploit_Ransomware"
-        retriever = RuleGraphRetriever(fold=fold)
-        try:
-            motifs = retriever.all_motifs()
-            self.assertGreater(len(motifs), 0)
-            first_m = motifs[0]["motif"]
-            first_h = motifs[0]["hops"][0]
-            res = retriever.retrieve_rules(first_h["src_role"], first_h["syscall"], first_h["dst_role"], limit=5)
-            self.assertTrue(len(res["exact"]) >= 1)
-            self.assertEqual(res["motifs"][0]["entry_source"], "exact")
-            sub = retriever.expand_motif(first_m["motif_id"])
-            self.assertIsNotNone(sub)
-            self.assertEqual(sub["motif"]["motif_id"], first_m["motif_id"])
-        finally:
-            retriever.close()
+    def test_unified_rule_kb_loader_zero_neo4j(self) -> None:
+        import json
 
-        lr_idx = MotifLikelihoodIndex(fold)
-        lr_idx.load()
-        val = lr_idx.get_weighted_lr(first_m["motif_id"])
-        self.assertIsInstance(val, float)
+        with tempfile.TemporaryDirectory() as tmp:
+            kb_path = Path(tmp) / "knowledge_base.json"
+            payload = {
+                "schema_version": SCHEMA_VERSION,
+                "leave_one_out": False,
+                "source_scenarios": ["src_a", "src_b"],
+                "attack_motifs_2hop": [{
+                    "motif_id": "M2_unit001",
+                    "direction": "F2",
+                    "hop1": ["P:net_proc:mut", "WRITE", "F:tmp:W"],
+                    "hop2": ["P:net_proc:mut", "EXEC", "F:tmp:W"],
+                    "attack_hits": 12,
+                    "background_hits": 1,
+                    "precision": 0.9231,
+                    "llr": 3.4,
+                    "support_scenarios": 2,
+                }],
+                "benign_patterns_1hop": [{
+                    "rule_id": "BEN_unit001",
+                    "sig1": ["F:shlib:R", "READ", "P:tool:ro"],
+                    "attack_hits": 0,
+                    "background_hits": 200,
+                    "support_scenarios": 4,
+                }],
+                "prior_stats_1hop": [{
+                    "sig1": ["F:etc_cfg:R", "READ", "P:tool:ro"],
+                    "attack_hits": 0,
+                    "background_hits": 120,
+                    "support_bg_scenarios": 4,
+                }],
+            }
+            kb_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+            kb = UnifiedRuleKB(kb_path=kb_path, kb_mode="full")
+            self.assertEqual(len(kb.attack_motifs_2hop), 1)
+            self.assertEqual(len(kb.benign_patterns_1hop), 1)
+            self.assertTrue(kb.check_in_sample("src_a"))
+            self.assertFalse(kb.check_in_sample("unseen_new_dataset_scene"))
+
+            kb_univ = UnifiedRuleKB(kb_path=kb_path, kb_mode="universal")
+            self.assertEqual(len(kb_univ.attack_motifs_2hop), 0)
+            self.assertFalse(kb_univ.check_in_sample("src_a"))
+
+    def test_find_forward_seeds_fast_probe_matches_expand_process_exactly(self) -> None:
+        """验证 TSGSource.last_process_sensitive_start 快速路径与原 expand_process 路径返回的前向种子 100% 一致。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tsg_path = Path(tmp) / "fwd.tsg"
+            w = TSGWriter(tsg_path, scenario="fwd", database="fwd-v2")
+            w.add_vertex("Process", "h1|host|1|10", {"content": "/writer", "host_id": "h1", "pid": 1, "ppid": 0})
+            w.add_vertex("File", "/shared/data.txt", {"content": "/shared/data.txt", "host_id": "h1", "file_type": "file"})
+            w.add_vertex("File", "/tmp/out", {"content": "/tmp/out", "host_id": "h1", "file_type": "file"})
+            w.add_edge(rel="p2f", src_kind="Process", src_key="h1|host|1|10",
+                       dst_kind="File", dst_key="/shared/data.txt",
+                       event_id=1, start_ns=100, end_ns=101, syscall="write", action="write", result=64)
+
+            eid = 2
+            # 构造 15 个外部读者进程，统一校验读后存在对外状态变更（写/发/派生）才入选前向种子：
+            # - 读后有写（应入选）
+            # - 仅读前有写、读后无写（不应入选）
+            # - 多次读跨越一次写（仅早于写的那次读应入选）
+            # - 纯只读无写（不应入选）
+            for idx in range(15):
+                pk = f"h1|host|{100 + idx}|50"
+                w.add_vertex("Process", pk, {"content": f"/r{idx}", "host_id": "h1", "pid": 100 + idx, "ppid": 1})
+                if idx % 4 == 0:
+                    w.add_edge(rel="f2p", src_kind="File", src_key="/shared/data.txt", dst_kind="Process", dst_key=pk,
+                               event_id=eid, start_ns=200, end_ns=201, syscall="read", action="read", result=10)
+                    eid += 1
+                    w.add_edge(rel="p2f", src_kind="Process", src_key=pk, dst_kind="File", dst_key="/tmp/out",
+                               event_id=eid, start_ns=250, end_ns=251, syscall="write", action="write", result=10)
+                    eid += 1
+                elif idx % 4 == 1:
+                    w.add_edge(rel="p2f", src_kind="Process", src_key=pk, dst_kind="File", dst_key="/tmp/out",
+                               event_id=eid, start_ns=150, end_ns=151, syscall="write", action="write", result=10)
+                    eid += 1
+                    w.add_edge(rel="f2p", src_kind="File", src_key="/shared/data.txt", dst_kind="Process", dst_key=pk,
+                               event_id=eid, start_ns=200, end_ns=201, syscall="read", action="read", result=10)
+                    eid += 1
+                elif idx % 4 == 2:
+                    w.add_edge(rel="f2p", src_kind="File", src_key="/shared/data.txt", dst_kind="Process", dst_key=pk,
+                               event_id=eid, start_ns=180, end_ns=181, syscall="read", action="read", result=10)
+                    eid += 1
+                    w.add_edge(rel="p2f", src_kind="Process", src_key=pk, dst_kind="File", dst_key="/tmp/out",
+                               event_id=eid, start_ns=220, end_ns=221, syscall="write", action="write", result=10)
+                    eid += 1
+                    w.add_edge(rel="f2p", src_kind="File", src_key="/shared/data.txt", dst_kind="Process", dst_key=pk,
+                               event_id=eid, start_ns=260, end_ns=261, syscall="read", action="read", result=10)
+                    eid += 1
+                else:
+                    w.add_edge(rel="f2p", src_kind="File", src_key="/shared/data.txt", dst_kind="Process", dst_key=pk,
+                               event_id=eid, start_ns=200, end_ns=201, syscall="read", action="read", result=10)
+                    eid += 1
+            w.finish()
+
+            src = TSGSource(tsg_path)
+            try:
+                rows = [{"rel": "p2f", "other_label": "File", "other": "/shared/data.txt",
+                         "bytes": 64, "starttime": 100, "process_id": "h1|host|1|10"}]
+                fast_seeds = C.find_forward_seeds(src, rows, {"h1|host|1|10"}, poi_t0=300)
+
+                class _SlowWrapper:
+                    def reads_after(self, *a, **kw):
+                        return src.reads_after(*a, **kw)
+                    def expand_process(self, *a, **kw):
+                        return src.expand_process(*a, **kw)
+
+                slow_seeds = C.find_forward_seeds(_SlowWrapper(), rows, {"h1|host|1|10"}, poi_t0=300)
+                self.assertEqual([e.event_id for e in fast_seeds], [e.event_id for e in slow_seeds])
+                self.assertGreater(len(fast_seeds), 0)
+            finally:
+                src.close()
 
 
 if __name__ == "__main__":

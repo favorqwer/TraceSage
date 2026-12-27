@@ -12,11 +12,11 @@ for p in (str(REPO_ROOT), str(ATTACK_GRAPH_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from core import render as rag_render  # noqa: E402
-from core.context import PipelineContext  # noqa: E402
-from core.reporting import build_events_export, save_events_export  # noqa: E402
-from core.stages import s6_pruning  # noqa: E402
-from domain.pool import CandidatePool  # noqa: E402
+from bundle_judge import prompt as rag_render  # noqa: E402
+from models import PipelineContext  # noqa: E402
+from reporting import build_events_export, save_events_export  # noqa: E402
+from causal import debris as s6_pruning  # noqa: E402
+from models import CandidatePool  # noqa: E402
 from attack_path.loader import load_scenario_events  # noqa: E402
 
 
@@ -208,42 +208,28 @@ class Stage7MetadataAndSyscallMatchTest(unittest.TestCase):
             self.assertEqual(loaded["ProcessToProcess:1924312:exec"].rag_rules[0]["lr"], 4.25)
 
     def test_render_rule_lines_captures_structured_rag_rules(self) -> None:
-        item = {"id": "B1", "size": 2, "syscall": "execve"}
-        ranked = [
-            {
-                "g": {
-                    "motif": {
-                        "motif_id": "M_TEST",
-                        "precision": 0.875,
-                        "attack_hits": 7,
-                        "background_hits": 1,
-                        "support_scenarios": ["s1", "s2", "s3"],
-                    },
-                    "hops": [
-                        {"index": 1, "src_role": "WEB", "syscall": "execve", "dst_role": "SHELL"}
-                    ],
-                },
-                "exact": 2,
-                "partial": 0,
-                "lr": 3.1415926,
-                "weighted_lr": 2.7182818,
-            }
-        ]
-        lines = rag_render._rule_lines(item, ranked, total=1)
+        from rule_engine import NeuroSymbolicRuleController
+
+        ctrl = NeuroSymbolicRuleController(enabled=True, kb_mode="universal", scenario="unit")
+        edge = {
+            "src": "/bin/bash", "syscall": "write", "dst": "/etc/systemd/system/demo.service",
+            "src_label": "Process", "dst_label": "File", "t0": 10, "t1": 10,
+        }
+        triple = ("/bin/bash", "write", "/etc/systemd/system/demo.service")
+        ctrl.analyze_pool([edge], set())
+        item = {"id": "B1", "level": 0, "size": 1, "syscall": "write", "members": [triple]}
+        lines = ctrl.render_bundle_evidence(item, {triple: edge})
         self.assertTrue(lines)
         self.assertIn("_rag_rules", item)
         self.assertEqual(len(item["_rag_rules"]), 1)
         rec = item["_rag_rules"][0]
-        self.assertEqual(rec["motif_id"], "M_TEST")
-        self.assertEqual(rec["entry_source"], "exact")
-        self.assertAlmostEqual(rec["lr"], 3.141593)
-        self.assertAlmostEqual(rec["weighted_lr"], 2.718282)
-        self.assertEqual(rec["precision"], 0.875)
-        self.assertEqual(rec["support_scenarios"], 3)
+        self.assertEqual(rec["rule_id"], "A3_PERSIST_MUT")
+        self.assertEqual(rec["source"], "universal_axiom")
+        self.assertEqual(rec["matched_members"], 1)
 
     def test_s6_pruning_preserves_distinct_prune_stages(self) -> None:
         anchor = {"src": "/bin/sh", "syscall": "unlink", "dst": "/srv/x", "class": "anchor", "decision_source": "anchor"}
-        ctx = PipelineContext(scenario="s_test", fold_lib_path="", out_path="")
+        ctx = PipelineContext(scenario="s_test", out_path="")
         ctx.anchor_triples = [("/bin/sh", "unlink", "/srv/x")]
         e_llm_none = {"src": "/usr/bin/a", "syscall": "write", "dst": "/tmp/a", "verdict": "none", "prune_stage": "s4_llm_none"}
         e_prefilter = {"src": "/usr/lib/libc.so", "syscall": "read", "dst": "/usr/bin/a", "prune_stage": "s2_prefilter"}
@@ -252,7 +238,7 @@ class Stage7MetadataAndSyscallMatchTest(unittest.TestCase):
         e_kept = {"src": "/usr/bin/a", "syscall": "write", "dst": "/tmp/keep", "verdict": "unknown"}
         pool = CandidatePool([anchor, e_llm_none, e_prefilter, e_demoted, e_unconf_probe, e_kept])
 
-        _, _, final_unex, final_excl = s6_pruning.run(
+        _, _, final_unex, final_excl = s6_pruning.run_post_pruning(
             ctx,
             purified_confirmed={("/bin/sh", "unlink", "/srv/x"): anchor},
             pool=pool,

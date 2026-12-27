@@ -1,5 +1,5 @@
 import unittest
-from domain.state import Investigation
+from models import Investigation
 
 class DummyDeps:
     def __init__(self, record):

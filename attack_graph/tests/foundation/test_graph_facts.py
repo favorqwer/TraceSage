@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from domain import edge as G
+import models as G
 
 # 关系类型 -> （源端类别, 目标端类别）
 EXPECTED_LABELS = {
@@ -78,7 +78,6 @@ class RelationShapeTest(unittest.TestCase):
         for rel in G.ALL_RELS:
             full = next(k for k, v in G.REL_NORM.items() if v == rel and k != rel)
             self.assertEqual(G.normalize_rel(full), rel)
-            self.assertTrue(G.cypher_rel_match(full).endswith(f"|{rel}"))
 
     def test_unknown_relation_falls_back_to_process(self) -> None:
         """未知关系类型按"进程到进程"处理（数据模型里不该出现，但查询分支要稳）。"""

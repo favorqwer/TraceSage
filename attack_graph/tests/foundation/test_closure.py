@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import unittest
 
-from domain import edge as graph_facts
-import closure.traversal as C
+import models as graph_facts
+from causal import traversal as C
 
 
 class FakeSource:

@@ -1,23 +1,18 @@
-@@header
-    【规则证据】(本束成员 {SIZE} 条，命中 {TOTAL} 条规则；每条规则的跳链见下)
+@@attack_header
+    【攻击规则证据】(本束 {HIT}/{SIZE} 条成员命中完整因果攻击规则)
 
-@@row
-      {RID}｜形态 {MOTIF}｜{ALIGNS}｜训练折精确率 {PRECISION}（0-1）｜训练折命中 攻击/背景/忽略 {ATTACK}/{BACKGROUND}/{IGNORE}｜出现在 {SCENARIOS} 个训练场景
+@@axiom_row
+      {RID}｜通用公理 {AXIOM}（{TACTIC}：{TITLE}）｜命中 {COUNT} 条｜{DETAIL}
 
-@@hop
-        hop{INDEX}: {SRC_ROLE} --{SYSCALL}--> {DST_ROLE}{MARK}
+@@motif_row
+      {RID}｜2跳基模 {MOTIF}｜命中 {COUNT} 条｜源库精确率 {PRECISION}（攻击/背景 {ATTACK}/{BACKGROUND}，出现在 {SCENARIOS} 个源场景）
+        完整两跳：{HOP1}  ⇒  {HOP2}｜关联物理边：{PARTNER}
 
-@@empty
-    【规则证据】本束没有规则证据
+@@attack_empty
+    【攻击规则证据】本束未命中通用攻击公理或完整 2 跳攻击基模
 
-@@align_exact
-精确对齐 {COUNT} 条
+@@benign_prior
+    【良性基线对比】本束约 {PCT}% 成员匹配源库高频纯背景模式（历史背景 {BACKGROUND} 次 / 攻击 0 次，覆盖 {SCENARIOS} 个源场景）；若样本中无明确攻击载荷、外联或异常命令行，请勿整束判 all
 
-@@align_partial
-部分对齐 {COUNT} 条
-
-@@align_structure
-结构走通 {DONE}/{TOTAL} 跳
-
-@@hop_mark
-  [与本束系统调用一致]
+@@hetero_warning
+    【语义混杂提示】本束同时包含多种不同类型对象（{FAMILIES}）；若其中既有疑似攻击边又夹杂管道/日志/系统只读对象，请判 mixed 拆开核查，切勿整束判 all

@@ -14,12 +14,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import settings as cfg  # noqa: E402
-from closure.snapshot import TSGSource  # noqa: E402
-from core.context import PipelineContext  # noqa: E402
-from core.reporting import build_events_export, default_events_path  # noqa: E402
-from core.stages import s7_reporting, temporal_pruning  # noqa: E402
-from domain.edge import edge_key  # noqa: E402
+import config_loader as cfg  # noqa: E402
+from causal.tsg_source import TSGSource  # noqa: E402
+from models import PipelineContext  # noqa: E402
+from reporting import build_events_export, default_events_path  # noqa: E402
+import reporting as s7_reporting
+from causal import temporal as temporal_pruning  # noqa: E402
+from models import edge_key  # noqa: E402
 
 if str(cfg.REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(cfg.REPO_ROOT))
@@ -122,13 +123,55 @@ class EventExportV10Tests(unittest.TestCase):
             poi_rows=[{"event_id": 1, "rel": "p2f", "action": "write", "relationship_id": "ignored"}],
             raw_events=raw_events,
         ))
-        with patch.object(temporal_pruning, "ReadOnlyGraph", side_effect=AssertionError("不应触发查库")), \
-             redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()):
             kept_conf, kept_unex, removed, _ = temporal_pruning.run_bidirectional(deps, confirmed, pending)
 
         self.assertEqual(len(kept_conf), 1)
         self.assertEqual([e["event_ids"] for e in kept_unex], [[2]])
         self.assertEqual([e["event_ids"] for e in removed], [[3]])
+
+    def test_healing_evidence_attached_only_for_matching_events(self) -> None:
+        raw_events = [{
+            "id": "ProcessToFile:70:write", "event_id": 70, "rel": "p2f", "rel_full": "ProcessToFile",
+            "action": "write", "syscall": "write", "start_ns": 300, "end_ns": 305, "result": 16,
+            "bytes": 16, "effect": "success",
+            "src_kind": "Process", "src_key": "h1|host|10|1", "src_host": "h1", "src_file_type": None,
+            "dst_kind": "File", "dst_key": "/tmp/healed", "dst_host": "h1", "dst_file_type": "file",
+        }]
+        vertex_attrs = {
+            "Process:h1|host|10|1": {"kind": "Process", "key": "h1|host|10|1", "content": "/bin/sh", "host_id": "h1", "pid": 10},
+            "File:/tmp/healed": {"kind": "File", "key": "/tmp/healed", "content": "/tmp/healed", "host_id": "h1", "file_type": "file"},
+        }
+        edge = {
+            "src": "/bin/sh", "syscall": "write", "dst": "/tmp/healed",
+            "src_label": "Process", "dst_label": "File", "rels": ["p2f"],
+            "src_identities": [["Process", "h1|host|10|1"]],
+            "dst_identities": [["File", "/tmp/healed"]],
+            "event_ids": [70], "origin": "confirmed", "class": "story",
+            "decision_source": "s5_causal_heal",
+            "healing_audit": {"evidence": [
+                {"kind": "read_after_write", "event": {"event_id": 70}},
+                {"kind": "noise", "event": {"event_id": 999}},
+                {"kind": "broken"},
+            ]},
+        }
+        payload = build_events_export(
+            "unit", "unit-v2", confirmed_edges=[edge], unexcluded_edges=[],
+            raw_events=raw_events, vertex_attrs=vertex_attrs,
+            poi_rows=[{"event_id": 70, "rel": "p2f", "action": "write"}],
+        )
+        self.assertEqual(payload["events"][0]["memberships"][0]["healing_evidence"]["kind"], "read_after_write")
+        # 证据集合与事件编号不一致时不得抛错，也不挂不存在的证据
+        edge_mismatch = {
+            **edge,
+            "healing_audit": {"evidence": [{"kind": "other", "event": {"event_id": 999}}]},
+        }
+        payload2 = build_events_export(
+            "unit", "unit-v2", confirmed_edges=[edge_mismatch], unexcluded_edges=[],
+            raw_events=raw_events, vertex_attrs=vertex_attrs,
+            poi_rows=[{"event_id": 70, "rel": "p2f", "action": "write"}],
+        )
+        self.assertNotIn("healing_evidence", payload2["events"][0]["memberships"][0])
 
     def test_stage7_companion_events_export_strict_match_and_no_unretained_sibling_leak(self) -> None:
         raw_events = [
@@ -215,7 +258,7 @@ class EventExportV10Tests(unittest.TestCase):
         # s7_reporting.run 传入 deps 时自动同步写出伴生 *.events.json.gz
         with tempfile.TemporaryDirectory() as folder:
             report_path = Path(folder) / "demo.json"
-            ctx = PipelineContext(scenario="unit", fold_lib_path="", out_path=str(report_path))
+            ctx = PipelineContext(scenario="unit", out_path=str(report_path))
             deps = SimpleNamespace(record=SimpleNamespace(
                 database="unit-v2",
                 raw_events=raw_events,
@@ -229,7 +272,7 @@ class EventExportV10Tests(unittest.TestCase):
                 0,
             )
             with patch.object(s7_reporting.scorer, "evaluate", return_value=zero_eval), redirect_stdout(io.StringIO()):
-                res = s7_reporting.run(ctx, confirmed_map, unexcluded, [], [], [], [], [], {}, deps=deps)
+                res = s7_reporting.run_reporting(ctx, confirmed_map, unexcluded, [], [], [], [], [], {}, deps=deps)
             ev_path = default_events_path(report_path)
             self.assertEqual(Path(res["events_file"]), ev_path)
             self.assertEqual(res["retained_events"], 2)

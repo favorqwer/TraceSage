@@ -1,4 +1,4 @@
-# 导航器全部参数 —— 唯一真源（provenance/config/navigator.toml）。
+# 导航器全部参数 —— 唯一真源（attack_graph/config/navigator.toml）。
 #
 # 怎么用：改这里的数字，重跑即生效（程序启动时读一次）。
 # 不在本文件里的东西：数据库连接与接口凭据（数据库口令、接口密钥、模型名）仍然在仓库根目录的 .env。
@@ -24,7 +24,7 @@ batch_attempts = 2
 batch = 40
 # 每个束最多列几条成员样本（只影响看得见几条，不影响束的划分）。
 samples = 8
-# 判定调用上限；默认设为 0 表示不限制调用次数（无上限模式，由 5 级拓扑与空拆/扇出闸门自收敛终止）；若配置为正整数 N 则在达到 N 次时截断。
+# 判定调用上限；默认设为 0 表示不限制调用次数（无上限模式，由 3 级拓扑与空拆/扇出闸门自收敛终止）；若配置为正整数 N 则在达到 N 次时截断。
 cap_calls = 0
 # 第 1 级按风险分数排序（网络边、离锚点近、含写边优先）。只改顺序，不改判定语义与闸门。
 # 同预算实测（各 5 批调用，场景 5）：已确认 7/139 步 → 125/139 步，未排除覆盖两臂相同。
@@ -36,10 +36,12 @@ aggregate = true
 annotate_marks = true
 # 证人提拔闸门：大模型判定混杂 (mixed) 时明确指认的 witness_relevant 成员直接确认为相关。
 witness_guard = true
-# 扇出闸门：拆分产生的单条边子束不判、直接归「未排除」。
+# 扇出闸门：最深单边层按父束裂出的子束总数（N）控制；N <= fanout_max 全部精审，N > fanout_max 截断批量同质克隆。
 fanout_guard = true
-# 扇出闸门跳过的最大成员数（默认 1：只跳拆分产生的单条边子束）。
+# 扇出闸门匹配的单边子束最大成员数（默认 1：作用于最深单边子束）。
 fanout_min = 1
+# 单个父束在最深层允许直接送审的最大单边子束数（超过后仅抽取 <= 24 条的少数异质高信号边，其余按结构分流）。
+fanout_max = 24
 # 空拆闸门：子束与上一级成员完全相同（没有新信息）时不重判、直接归「未排除」。
 # 这是最大的方差修复：同一内容被判两次会出现结论翻转（一次翻转丢 399 条相关边）。
 vacuous_guard = true
@@ -83,10 +85,3 @@ rate_limit_wait_start_seconds = 5.0
 rate_limit_wait_max_seconds = 60.0
 # 模型输出不是合法结构时，把错误灌回去再要一次的次数。
 format_retries = 2
-
-[prune]
-# 后置剪枝：包管理器内部伴生碎片。名单与临时路径外置，代码不再写死。
-managers = "dpkg,dpkg-deb,dpkg-split,dpkg-preconfigure,mandb,ldconfig,ldconfig.real,apt-check,apt-extracttemplates,unattended-upgrade,update-alternatives,apt-config"
-internal_sinks = ".dpkg-new,.dpkg-tmp,.triggers,/usr/share/doc/,/usr/share/man/,/usr/share/locale/,/usr/share/info/,/usr/share/icons/,/usr/share/themes/,/usr/share/mime/,/usr/share/zoneinfo/,/usr/share/terminfo/,/var/cache/man/,/var/cache/apt/,/var/lib/apt/lists/,/var/lib/dpkg/,/var/lib/swcatalog/,/var/lib/app-info/,/var/cache/apparmor/"
-# 包管理器安装脚本关键字：命中即保护，不当作碎片剪掉。
-postinst_tokens = "postinst"

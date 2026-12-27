@@ -1,0 +1,95 @@
+{
+  "_comment": "DARPA TC E3 (5 场景) 与 E5 (4 场景) 跨数据集零样本 POI 输入清单。图索引默认自动解析 output/parser-v2/<场景名>.tsg；运行时需传 --scenarios-file attack_graph/config/scenarios_darpa.json --external-event-scoring。",
+  "scenarios": {
+    "E3_THEIA_3.11_Extension": {
+      "database": "attack-e3-theia-3.11-extension",
+      "poi": {
+        "kind": "File",
+        "rel": "p2f",
+        "syscall": "unlink",
+        "key": "/var/log/mail",
+        "event_id": 40363057
+      }
+    },
+    "E3_THEIA_3.3_Firefox": {
+      "database": "attack-e3-theia-3.3-firefox",
+      "poi": {
+        "kind": "File",
+        "rel": "p2f",
+        "syscall": "write",
+        "key": "/var/log/xdev",
+        "event_id": 4275572
+      }
+    },
+    "E3_THEIA_4.6_Phishing": {
+      "database": "attack-e3-theia-4.6-phishing",
+      "poi": {
+        "kind": "Network",
+        "rel": "p2n",
+        "syscall": "sendto",
+        "key": "128.55.12.110:50742->208.75.117.2:80",
+        "event_id": 1128707
+      }
+    },
+    "E3_TRACE_3.15_Pine": {
+      "database": "attack-e3-trace-3.15-pine",
+      "poi": {
+        "kind": "File",
+        "rel": "p2f",
+        "syscall": "unlink",
+        "key": "/tmp/ztmp",
+        "event_id": 11247771
+      }
+    },
+    "E3_TRACE_4.9_PhishingExec": {
+      "database": "attack-e3-trace-4.9-phishingexec",
+      "poi": {
+        "kind": "Network",
+        "rel": "p2n",
+        "syscall": "connect",
+        "key": "128.55.12.118:39867->103.12.253.24:80",
+        "event_id": 16369782
+      }
+    },
+    "E5_THEIA_1_20190510_SSH": {
+      "database": "attack-e5-theia-1-20190510-ssh",
+      "poi": {
+        "kind": "Network",
+        "rel": "p2n",
+        "syscall": "connect",
+        "key": "128.55.12.110:59044->128.55.12.118:22",
+        "event_id": 18908511
+      }
+    },
+    "E5_THEIA_1_20190515": {
+      "database": "attack-e5-theia-1-20190515",
+      "poi": {
+        "kind": "Network",
+        "rel": "p2n",
+        "syscall": "sendto",
+        "key": "128.55.12.110:40837->208.203.20.42:80",
+        "event_id": 12380745
+      }
+    },
+    "E5_TRACE_2_20190510_SSH": {
+      "database": "attack-e5-trace-2-20190510-ssh",
+      "poi": {
+        "kind": "Process",
+        "rel": "p2p",
+        "syscall": "execve",
+        "key": "DF4AF963-C31C-DAFC-B5C6-D86F33322775||13837|1557515404354000000|94837B81-5D8C-6B58-AF4F-9F95DFBD29F2",
+        "event_id": 4533241
+      }
+    },
+    "E5_TRACE_2_20190514_Firefox": {
+      "database": "attack-e5-trace-2-20190514-firefox",
+      "poi": {
+        "kind": "Network",
+        "rel": "p2n",
+        "syscall": "sendto",
+        "key": "128.55.12.118:41102->69.155.209.87:80",
+        "event_id": 5759114
+      }
+    }
+  }
+}

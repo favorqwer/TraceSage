@@ -14,9 +14,9 @@ NAV_DIR = Path(__file__).resolve().parents[2]
 if str(NAV_DIR) not in sys.path:
     sys.path.insert(0, str(NAV_DIR))
 
-import llm.judge as J  # noqa: E402
-from domain.state import Investigation  # noqa: E402
-from llm.client import LlmBudget  # noqa: E402
+from bundle_judge import judge as J  # noqa: E402
+from models import Investigation  # noqa: E402
+from bundle_judge.client import LlmBudget  # noqa: E402
 
 
 class _Deps:

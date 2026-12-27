@@ -15,7 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from config_support import temp_config  # noqa: E402
-import settings as settings  # noqa: E402
+import config_loader as settings  # noqa: E402
 
 
 class ConfigFileTest(unittest.TestCase):
@@ -37,7 +37,8 @@ class ConfigFileTest(unittest.TestCase):
             path = settings.use_config(pathlib.Path(tempfile.gettempdir()) / "not-there.toml")
             try:
                 self.assertEqual(settings.bundle_batch(), 40)
-                self.assertEqual(settings.bundle_samples(), 2)
+                self.assertEqual(settings.bundle_samples(), 8)
+                self.assertEqual(settings.llm_timeout_seconds(), 60)
                 self.assertTrue(settings.risk_schedule_enabled())
                 self.assertFalse(settings.config_warnings(), "文件缺失不算问题，静默用默认值")
             finally:
@@ -70,6 +71,61 @@ class ConfigFileTest(unittest.TestCase):
         self.assertEqual(settings.bundle_batch(), 40)
         self.assertEqual(settings.warrant_rules(), ["deriv", "proc"])
         self.assertEqual(settings.config_warnings(), [])
+
+    def test_darpa_scenarios_file_switch_and_restore(self) -> None:
+        darpa_cfg = settings.CONFIG_DIR / "scenarios_darpa.json"
+        self.assertTrue(darpa_cfg.is_file(), "DARPA 九场景清单必须存在")
+        try:
+            settings.use_scenarios_file(darpa_cfg)
+            names = settings.available_scenarios()
+            self.assertEqual(len(names), 9)
+            self.assertIn("E3_THEIA_3.3_Firefox", names)
+            self.assertIn("E5_TRACE_2_20190510_SSH", names)
+            sc = settings.load_scenario("E5_TRACE_2_20190510_SSH")
+            self.assertEqual(sc.poi.kind, "Process")
+            self.assertEqual(sc.poi.rel, "p2p")
+        finally:
+            settings.use_scenarios_file(None)
+        self.assertEqual(len(settings.available_scenarios()), 10)
+
+    def test_llm_budget_thread_safe_charge(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from models import LlmBudget
+
+        budget = LlmBudget()
+
+        def worker(_idx: int) -> None:
+            for _ in range(100):
+                budget.charge("bundle", 10, 5, 1.5, ok=True, prompt_chars=50, out_chars=20)
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(worker, range(12)))
+        self.assertEqual(budget.calls, 1200)
+        self.assertEqual(budget.tokens_in, 12000)
+        self.assertEqual(budget.tokens_out, 6000)
+        self.assertEqual(budget.by_node["bundle"], 1200)
+
+    def test_fanout_allows_clone_and_heal_accepts_darpa_bare_process_name(self) -> None:
+        from bundle_judge.gates import fanout_split
+        from causal.heal import _is_valid_exec_target
+
+        triple = ("/bin/sh", "clone", "/bin/sh")
+        item = {"id": "B001", "size": 1, "parent": {"bid": "B000"}, "members": [triple]}
+        records = {
+            triple: {
+                "src": "/bin/sh", "syscall": "clone", "dst": "/bin/sh",
+                "src_label": "Process", "dst_label": "Process", "rels": ["p2p"],
+            }
+        }
+        ask, skipped, skipped_kept, _ = fanout_split([item], set(), 1, records=records)
+        self.assertEqual(len(ask), 1)
+        self.assertEqual(skipped, set())
+        self.assertEqual(skipped_kept, set())
+        self.assertTrue(_is_valid_exec_target("firefox"))
+        self.assertTrue(_is_valid_exec_target("/usr/bin/curl"))
+        self.assertFalse(_is_valid_exec_target("pipe:[123]"))
+        self.assertFalse(_is_valid_exec_target("10.0.0.1:80->10.0.0.2:443"))
+        self.assertFalse(_is_valid_exec_target("<NA>"))
 
 
 if __name__ == "__main__":

@@ -26,12 +26,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from config_support import temp_config  # noqa: E402
-from closure.intake import Deps  # noqa: E402
-import settings as settings  # noqa: E402
-from llm.client import LlmBudget  # noqa: E402
-from domain.state import Investigation  # noqa: E402
-import llm.judge as l2  # noqa: E402
-import llm.judge as judging_mod  # noqa: E402
+from causal.builder import Deps  # noqa: E402
+import config_loader as settings  # noqa: E402
+from bundle_judge.client import LlmBudget  # noqa: E402
+from models import Investigation  # noqa: E402
+from bundle_judge import judge as l2  # noqa: E402
+from bundle_judge import judge as judging_mod  # noqa: E402
 
 
 class FakeResponse:
@@ -85,13 +85,12 @@ def build_record() -> Investigation:
 
     三元组方向与生产流水线一致（读边的源是对象、派生边的源是父进程）。
     """
-    from domain import edge as graph_facts
+    import models as graph_facts
 
     inv = Investigation(run_id=f"unit-{uuid.uuid4().hex[:8]}", scenario="unit")
     inv.poi_rows = [{"process_content": "/bin/bash", "other": "/srv/marker", "rel": "p2f",
                      "syscall": "write", "starttime": 100, "event_id": 1, "process_id": "p1"}]
     inv.poi_t0 = 100
-    inv.add_hypothesis("POI", "POI: bash write /srv/marker", status="confirmed")
     raw = [
         ("p2f", "p1", "/srv/marker", 0, ["p2f"], 2),
         ("p2p", "p2", "/sbin/init", 1, ["p2p"], 0),
@@ -172,32 +171,34 @@ class BundleProtocolTest(unittest.TestCase):
                          "模型多写的字段不得进入记录")
         self.assertTrue(stats["calls"] > 0)
 
-    def test_negative_verdict_preserves_edges_for_review(self) -> None:
+    def test_negative_verdict_marks_excluded_and_skips_single_edge_warrant(self) -> None:
         inv, stats, _model, logs = run_once()
         key = ("/etc/ssh/sshd_config", "read", "/usr/sbin/sshd")
         self.assertEqual(inv.edges[key]["verdict"], "none")
-        self.assertIn(key, inv.kept)
-        self.assertFalse(inv.excluded)
-        self.assertIn(("/sbin/init", "execve", "/usr/sbin/sshd"), inv.unexcluded())
-        self.assertEqual(stats["guards"]["warrant"], 1)
+        self.assertIn(key, inv.excluded)
+        # 单条派生边已由模型逐条审阅判 none，warrant_guard 不再强行推翻单条边
+        deriv_key = ("/sbin/init", "execve", "/usr/sbin/sshd")
+        self.assertEqual(inv.edges[deriv_key]["verdict"], "none")
+        self.assertIn(deriv_key, inv.excluded)
+        self.assertEqual(stats["guards"]["warrant"], 0)
 
-    def test_sampled_negative_verdict_splits_and_preserves_unseen_member(self) -> None:
+    def test_sampled_negative_verdict_respects_none_without_redundant_unseen_split(self) -> None:
+        """同类成员没有冲突证据时，仅抽样不全不触发拆分。"""
         inv = build_record()
         first = ("/etc/ssh/sshd_config", "read", "/usr/sbin/sshd")
-        second = ("/var/lib/example/service-state", "read", "/usr/sbin/sshd")
+        second = ("/etc/ssh/sshd_config.d/site.conf", "read", "/usr/sbin/sshd")
         inv.edges[second] = dict(inv.edges[first], src=second[0], event_ids=[8],
                                  src_identities=[["File", second[0]]])
 
-        inv, stats, model, _ = run_once({"bundle": {
+        inv, _stats, model, _ = run_once({"bundle": {
             "samples": 1, "vacuous_guard": False, "fanout_guard": False,
         }}, record=inv)
 
         self.assertIn("还有 1 条成员未列出", model.texts[0])
-        self.assertNotIn(second[0], model.texts[0])
-        self.assertTrue(any(second[0] in text for text in model.texts[1:]))
-        self.assertIn(first, inv.kept)
-        self.assertIn(second, inv.kept)
-        self.assertFalse(inv.excluded)
+        self.assertIn(first, inv.excluded)
+        self.assertIn(second, inv.excluded)
+        self.assertFalse(any(second[0] in text for text in model.texts[1:]),
+                         "未命中规则召回/结构连续/同层热点守卫的 none 束不应再因抽样未覆盖强行拆分")
 
     def test_confirmed_and_kept_edges(self) -> None:
         """判「整束相关」的进已确认；判「混杂」的一路拆到底、最后留在未排除集。"""
@@ -207,27 +208,35 @@ class BundleProtocolTest(unittest.TestCase):
         self.assertNotIn(("/srv/deploy.sh", "read", "/bin/bash"), inv.confirmed)
 
     def test_mixed_goes_deeper_and_lands_in_unexcluded(self) -> None:
-        """判「混杂」的束被拆到更深层；最深层仍非「无关」的边留在未排除集。"""
-        inv, stats, _model, _logs = run_once()
-        self.assertGreater(len(stats["levels"]), 1, "混杂的束应产生更深一级")
+        """判「混杂」的多边束被拆到更深层；最深层仍非「无关」的边留在未排除集。"""
+        inv = build_record()
+        extra_key = ("/etc/app.conf", "read", "/bin/bash")
+        inv.edges[extra_key] = {
+            **inv.edges[("/srv/deploy.sh", "read", "/bin/bash")],
+            "src": "/etc/app.conf",
+            "src_identities": [["File", "/etc/app.conf"]],
+            "event_ids": [99],
+        }
+        inv, stats, _model, _logs = run_once({"bundle": {"fanout_guard": False}}, record=inv)
+        self.assertGreater(len(stats["levels"]), 1, "混杂的多边束应产生更深一级")
         self.assertIn(("/srv/deploy.sh", "read", "/bin/bash"), inv.unexcluded())
 
     def test_cap_keeps_edges(self) -> None:
         """达到调用上限：没判到的束按「未排除」保留，不删边。"""
-        inv, stats, model, logs = run_once({"bundle": {"cap_calls": 1, "fanout_guard": False}})
+        inv, stats, model, logs = run_once({"bundle": {"cap_calls": 1, "batch": 2, "fanout_guard": False}})
         self.assertEqual(stats["calls"], 1)
         self.assertGreater(len(inv.kept), 0)
         self.assertTrue(any("调用上限" in line for line in logs), logs)
         self.assertEqual(len(inv.confirmed) + len(inv.kept) + len(inv.excluded), len(inv.edges))
 
     def test_guard_switches_off(self) -> None:
-        """关闭凭证闸门时，相关性判定仍保留供复核。"""
+        """关闭凭证闸门时，明确判 none 的单边直接进入已排除集合。"""
         inv, stats, _model, _logs = run_once({"bundle": {"warrant_guard": False,
                                                          "none_guard": "off"}})
         self.assertEqual(stats["guards"]["warrant"], 0)
         key = ("/sbin/init", "execve", "/usr/sbin/sshd")
         self.assertEqual(inv.edges[key]["verdict"], "none")
-        self.assertIn(key, inv.kept)
+        self.assertIn(key, inv.excluded)
 
     def test_missing_bundle_is_kept_not_excluded(self) -> None:
         """模型一条结论都不给：全部按「没给结论」处理，一条都不许被删（失败即展开）。"""
@@ -247,7 +256,7 @@ class BundleProtocolTest(unittest.TestCase):
 
     def test_shared_tables_render_when_class_has_enough_bundles(self) -> None:
         """批头两张共享表：类别够大时出「同类规模」，子束明显更小时出「上一级束」。"""
-        render_module = importlib.import_module("llm.judge")
+        render_module = importlib.import_module("bundle_judge.prompt")
         scale = {"/etc": {"n": 5, "median": 2, "sizes": [1, 2, 2, 3, 9]}}
         child = {"id": "B0002", "size": 1, "all_dirs": ["/etc"], "bytes": 10,
                  "objects_n": 1, "parent": {

@@ -8,11 +8,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import settings as cfg  # noqa: E402
-from closure import traversal as C  # noqa: E402
-from closure.policy import event_ruling, object_ruling  # noqa: E402
-from closure.snapshot import TSGSource  # noqa: E402
-from domain.edge import PRODUCER_RELS, labels_of, owner_is_source  # noqa: E402
+import config_loader as cfg  # noqa: E402
+from causal import traversal as C  # noqa: E402
+from causal.traversal import event_ruling, object_ruling  # noqa: E402
+from causal.tsg_source import TSGSource  # noqa: E402
+from models import PRODUCER_RELS, labels_of, owner_is_source  # noqa: E402
 
 if str(cfg.REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(cfg.REPO_ROOT))

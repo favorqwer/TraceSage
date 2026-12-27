@@ -1,6 +1,6 @@
 """阶段 0：采集行为基线（不改生产代码）。
 
-对每个场景用当次代码跑 rules + frozen，把报告里的已确认/未排除/已排除边集合与
+对每个场景用当次代码按指定 kb-mode 运行一次，把报告里的已确认/未排除/已排除边集合与
 stats（去掉时间字段）写成一份可按场景比较的 JSON。
 
 用法：
@@ -21,7 +21,7 @@ NAV_DIR = Path(__file__).resolve().parents[2]
 if str(NAV_DIR) not in sys.path:
     sys.path.insert(0, str(NAV_DIR))
 
-from closure import list_scenarios  # noqa: E402
+from causal.builder import list_scenarios  # noqa: E402
 from main import run_scenario  # noqa: E402
 
 _TIME_STATS = ("elapsed_seconds", "timestamp", "closure_time_seconds")
@@ -54,8 +54,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="采集导航器行为基线")
     parser.add_argument("--output-dir", required=True, help="基线输出目录（例如 tmp/refactor-golden/run1）")
     parser.add_argument("--only", default="", help="只跑指定场景，逗号分隔；默认全部")
-    parser.add_argument("--mode", default="rules", choices=["rules", "hybrid", "llm-only"])
-    parser.add_argument("--rules-from", default="frozen", choices=["frozen", "fresh"])
+    parser.add_argument("--kb-mode", default="full", choices=["full", "universal"])
+    parser.add_argument("--no-rules", action="store_true")
     args = parser.parse_args()
 
     out_dir = Path(args.output_dir)
@@ -77,7 +77,7 @@ def main() -> int:
     else:
         scenarios = all_scenarios
 
-    print(f"[collect] 输出 {out_dir}；场景 {len(scenarios)} 个；mode={args.mode} rules_from={args.rules_from}")
+    print(f"[collect] 输出 {out_dir}；场景 {len(scenarios)} 个；kb_mode={args.kb_mode} no_rules={args.no_rules}")
     started_all = time.time()
     for idx, scenario in enumerate(scenarios, 1):
         t0 = time.time()
@@ -85,9 +85,9 @@ def main() -> int:
         try:
             run_scenario(
                 scenario,
-                output_report=str(report_path),
-                mode=args.mode,
-                rules_from=args.rules_from,
+                output=str(report_path),
+                kb_mode=args.kb_mode,
+                no_rules=args.no_rules,
             )
         except Exception as exc:  # 阻断诚实：任何场景失败立即停止
             print(f"[阻断] {scenario} 运行失败：{type(exc).__name__}: {exc}")
