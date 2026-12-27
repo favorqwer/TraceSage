@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments" / "plain_llm"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plainllm.checkpoint import load_checkpoint, request_identity, write_checkpoint
 from plainllm.chunking import format_edge, load_triples
 from plainllm.export_graph import export_graph

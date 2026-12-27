@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import statistics
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -17,7 +19,7 @@ if str(TOOLS_DIR) not in sys.path:
 import score_report_product as scorer  # noqa: E402
 
 SCENARIOS_FILE = REPO_ROOT / "attack_graph" / "config" / "scenarios.json"
-DEFAULT_OUT_DIR = REPO_ROOT / "output" / "ablation-runs" / "wo_rules"
+DEFAULT_OUT_DIR = REPO_ROOT / "output" / "runs" / "ablation" / "wo_rules"
 
 
 def load_all_scenarios() -> List[str]:
@@ -86,10 +88,13 @@ def main() -> int:
         help="指定场景名（可重复传入）；省略则运行全部 10 个 Sysdig 场景",
     )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--workers", type=int, default=1, help="多场景并发进程数（默认 1，建议 2～3）")
     parser.add_argument("--skip-existing", action="store_true", help="若 report.json 已存在则跳过重跑，直接纳入汇总")
     parser.add_argument("--request-limit", type=int, default=None, help="可选单场景模型请求上限（默认不限）")
     parser.add_argument("--preflight", action="store_true", help="零 LLM 调用预检：输出各场景候选与首层批次数")
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers 必须 >= 1")
 
     all_scenarios = load_all_scenarios()
     scenarios = args.scenarios or all_scenarios
@@ -99,7 +104,14 @@ def main() -> int:
 
     if args.preflight:
         for sc in scenarios:
-            cmd = [sys.executable, str(REPO_ROOT / "attack_graph" / "main.py"), "--scenario", sc, "--preflight"]
+            cmd = [
+                sys.executable,
+                str(REPO_ROOT / "attack_graph" / "main.py"),
+                "--scenario",
+                sc,
+                "--no-rules",
+                "--preflight",
+            ]
             proc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
             if proc.returncode != 0:
                 return proc.returncode
@@ -107,9 +119,11 @@ def main() -> int:
 
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    order_index = {sc: i for i, sc in enumerate(scenarios)}
+    lock = threading.Lock()
+    done_rows: Dict[str, Dict[str, Any]] = {}
 
-    rows: List[Dict[str, Any]] = []
-    for idx, sc in enumerate(scenarios, 1):
+    def _run_one(idx: int, sc: str) -> Dict[str, Any]:
         sc_dir = out_dir / sc
         report_path = sc_dir / "report.json"
         if report_path.is_file() and args.skip_existing:
@@ -148,17 +162,30 @@ def main() -> int:
             "precision": float(ev["precision"]),
             **st,
         }
-        rows.append(row)
-        # 每完成一个场景即刷新 summary.json，避免中途中断丢失进度
-        summary = {
-            "variant": "wo_rules",
-            "scoring_protocol": scorer.rm.SCORING_PROTOCOL,
-            "results": rows,
-            "micro": _aggregate(rows),
-        }
-        (out_dir / "summary.json").write_text(
-            json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        with lock:
+            done_rows[sc] = row
+            ordered = [done_rows[s] for s in sorted(done_rows, key=order_index.__getitem__)]
+            summary = {
+                "variant": "wo_rules",
+                "scoring_protocol": scorer.rm.SCORING_PROTOCOL,
+                "results": ordered,
+                "micro": _aggregate(ordered),
+            }
+            (out_dir / "summary.json").write_text(
+                json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+        return row
+
+    if args.workers == 1:
+        for idx, sc in enumerate(scenarios, 1):
+            _run_one(idx, sc)
+    else:
+        with ThreadPoolExecutor(max_workers=min(args.workers, len(scenarios))) as pool:
+            futs = [pool.submit(_run_one, idx, sc) for idx, sc in enumerate(scenarios, 1)]
+            for fut in as_completed(futs):
+                fut.result()
+
+    rows = [done_rows[s] for s in scenarios if s in done_rows]
 
     micro = _aggregate(rows)
     print(

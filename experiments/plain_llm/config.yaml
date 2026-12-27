@@ -35,9 +35,9 @@ payload_preview_chars: 48
 # 单条边文本最大字符数，超出按字符截断。
 max_line_chars: 320
 
-output_root: output/plain-llm-runs
+output_root: output/runs/plain-llm
 prompt_dir: experiments/plain_llm/prompts
-scenarios_file: provenance/config/scenarios.json
+scenarios_file: attack_graph/config/scenarios.json
 
 # Neo4j：只读访问 -v2 图库；密码留空则读 .env 的 NEO4J_PASSWORD。
 neo4j_uri: bolt://127.0.0.1:7687

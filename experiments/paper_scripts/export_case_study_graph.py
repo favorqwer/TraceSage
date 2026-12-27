@@ -18,7 +18,7 @@ import os
 import subprocess
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DOT = REPO_ROOT / "output" / "case_study_scenario_8.dot"
 OUT_SVG = REPO_ROOT / "output" / "case_study_scenario_8.svg"
 

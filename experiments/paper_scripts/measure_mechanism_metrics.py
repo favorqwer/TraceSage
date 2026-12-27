@@ -11,8 +11,13 @@ TraceSage 核心机制细粒度支撑指标自动化评测与统计工具 (measu
 import argparse
 import json
 from pathlib import Path
+import sys
 import networkx as nx
 from typing import Dict, Any, List
+
+_TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
 from rules_match import SCORING_PROTOCOL
 
 

@@ -24,8 +24,8 @@
 python3 -m unittest discover -s experiments/DEPCOMM/tests -p "test_*.py" -v
 
 # 2. 单场景测试
-python3 experiments/DEPCOMM/run_all.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --out-dir output/depcomm-runs/test_s8
+python3 experiments/DEPCOMM/run_all.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --out-dir output/runs/depcomm/test_s8
 
 # 3. 全 10 场景批量评测与汇总
-python3 experiments/DEPCOMM/run_all.py --out-dir output/depcomm-runs/tsg_v2_gensim
+python3 experiments/DEPCOMM/run_all.py --out-dir output/runs/depcomm/tsg_v2_gensim
 ```

@@ -2,8 +2,8 @@
 """Batch runner & triplet-v1 evaluator for DEPCOMM on TraceSage `.tsg` graphs.
 
 Usage:
-    python3 experiments/DEPCOMM/run_all.py --out-dir output/depcomm-runs/run1
-    python3 experiments/DEPCOMM/run_all.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --out-dir output/depcomm-runs/test_s8
+    python3 experiments/DEPCOMM/run_all.py --out-dir output/runs/depcomm/run1
+    python3 experiments/DEPCOMM/run_all.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --out-dir output/runs/depcomm/test_s8
 """
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def _write_overview(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run DEPCOMM reproduction on TraceSage .tsg graphs")
     ap.add_argument("--scenario", default=None, help="Run a single scenario (default: all 10)")
-    ap.add_argument("--out-dir", required=True, help="Output directory (e.g. output/depcomm-runs/run1)")
+    ap.add_argument("--out-dir", required=True, help="Output directory (e.g. output/runs/depcomm/run1)")
     ap.add_argument("--walk-length", type=int, default=200)
     ap.add_argument("--walks-per-process", type=int, default=8)
     ap.add_argument("--dim", type=int, default=20)

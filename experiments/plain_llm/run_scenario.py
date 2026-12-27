@@ -4,7 +4,7 @@
 用法：
     python experiments/plain_llm/run_scenario.py --scenario 1_Web_Exploit_Ransomware
     python experiments/plain_llm/run_scenario.py --scenario 1_Web_Exploit_Ransomware \
-        --out output/plain-llm-runs/1_Web_Exploit_Ransomware --chunk-size 200 --concurrency 4
+        --out output/runs/plain-llm/1_Web_Exploit_Ransomware --chunk-size 200 --concurrency 4
 """
 from __future__ import annotations
 

@@ -7,19 +7,19 @@
 | attack_graph（当前主线正式基线，零 Neo4j） | `output/attack-graph-baseline/` |
 | provenance（历史冻结基线） | `output/provenance-baseline/` |
 | engine（DEPIMPACT 纯图遍历，直读 `output/parser-v2/*.tsg`，零 Neo4j） | `output/engine-baseline/` |
-| 纯 LLM（本目录，读取 `-v2` Neo4j） | `output/plain-llm-runs/` |
+| 纯 LLM（本目录，读取 `-v2` Neo4j） | `output/runs/plain-llm/` |
 
 提示词口径参考 `E:\Work\ProGQL` 的 LLM 用法：边以 `[类型|标识] --动作--> [类型|标识]` 文本给出，模型只回答"删/留"，温度 0，严格 JSON，按 200 条一批。**没有**移植 ProGQL 的查询引擎、入口预排序、子图切分和语义修复 Agent——这些属于额外机制，不属于"最普通的 LLM 用法"。
 
 ## 输入口径与边界（出数字前必须读）
 
-1. **前置输入共用**：解析器建图、Neo4j `-v2` 图库、POI（调查起点）都不是 LLM 的自主发现能力；三方共用同一套图与同一个 POI（`provenance/config/scenarios.json`）。
+1. **前置输入共用**：解析器建图、Neo4j `-v2` 图库、POI（调查起点）都不是 LLM 的自主发现能力；三方共用同一套图与同一个 POI（`attack_graph/config/scenarios.json`）。
 2. **输入是去重边表**：模型看到的是全图按 `(源, 系统调用, 目标)` 去重后的边，带实例数、首末时间、载荷预览；不是原始 syscall 流。整图实例边合计约 842 万条，任何上下文都放不下，"一次性喂全图"不存在。
 3. **去重的代价**：同一行为的多次发生被合并成一行，模型看不到"第几次"，只看到次数与首末时间。
 4. **无其他机制**：没有规则库、embedding、图遍历、时间窗、白名单、按场景调整的阈值；十场景共用同一套提示词（`prompts/`）。
 5. **评定只看边**：模型自报的 stage、why、入口判断都不参与评分；评分只看 `edges` 的 `(src, syscall, dst)`。
 6. **模型与温度**：默认沿用仓库根目录 `.env` 的 `OPENAI_MODEL`（当前 `deepseek-v4.1-flash`，与 provenance 基线同一模型），温度 0。
-7. **产物归属**：本目录只写 `output/plain-llm-runs/`，不覆盖 `output/engine-baseline/` 与 `output/provenance-baseline/`。
+7. **产物归属**：本目录只写 `output/runs/plain-llm/`，不覆盖 `output/engine-baseline/` 与 `output/provenance-baseline/`。
 
 ## 端点注意事项
 
@@ -71,7 +71,7 @@ python experiments/plain_llm/score_and_summarize.py
 
 ## 产物
 
-每个场景一个目录 `output/plain-llm-runs/<场景>/`：
+每个场景一个目录 `output/runs/plain-llm/<场景>/`：
 
 | 文件 | 内容 |
 |---|---|
@@ -84,7 +84,7 @@ python experiments/plain_llm/score_and_summarize.py
 | `manifest.json` | 配置快照、提示词/代码哈希、输入指纹、调用与耗时汇总 |
 | `metrics.json` | 评分工具对该场景的输出（`score_and_summarize.py` 生成） |
 
-汇总：`output/plain-llm-runs/OVERVIEW.md`（三方对比表）、`summary.json`（机器可读）、`run_summary.json`（批量运行成本）。
+汇总：`output/runs/plain-llm/OVERVIEW.md`（三方对比表）、`summary.json`（机器可读）、`run_summary.json`（批量运行成本）。
 
 ## 批次与成本
 

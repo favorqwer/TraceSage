@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""消融组 B（w/o 多级聚合）：复用同一 .tsg 阶段 1-2 候选边与阶段 5-7 后处理，
-跳过五级束聚合与规则模块，按固定条数将候选边直接分批交给同一大模型逐条判定。
+"""递进消融基线（Base：单边直判，无多级束聚合、无双向规则引擎）：
+复用同一 .tsg 阶段 1-2 候选边与阶段 5-7 后处理，跳过三级束聚合与规则模块，
+按固定条数将候选边直接分批交给同一大模型逐条判定。
 """
 from __future__ import annotations
 
@@ -22,17 +23,14 @@ for _p in (str(ATTACK_GRAPH_DIR), str(TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import settings as cfg  # noqa: E402
-from core import render as rag_render  # noqa: E402
-from core.context import PipelineConfig, PipelineContext  # noqa: E402
-from core.runner import InvestigationRunner  # noqa: E402
-from core.stages import s5_causal_heal, s6_pruning, s7_reporting, temporal_pruning  # noqa: E402
-from domain.edge import edge_key  # noqa: E402
-from llm.client import BudgetCallback, call_json, make_model  # noqa: E402
+import config_loader as cfg  # noqa: E402
+from models import LlmBudget, PipelineConfig, PipelineContext, content_triple_of, edge_key  # noqa: E402
+from bundle_judge.client import BudgetCallback, call_json, make_model  # noqa: E402
+from pipeline import InvestigationRunner  # noqa: E402
 import score_report_product as scorer  # noqa: E402
 
 SCENARIOS_FILE = REPO_ROOT / "attack_graph" / "config" / "scenarios.json"
-DEFAULT_OUT_DIR = REPO_ROOT / "output" / "ablation-runs" / "wo_bundling"
+DEFAULT_OUT_DIR = REPO_ROOT / "output" / "runs" / "ablation" / "wo_bundling"
 
 FLAT_SYSTEM_PROMPT = """你是主机级溯源图的取证分析员。给定本次调查的目标事件（POI）以及从该目标事件往回收集的一批单条系统调用折叠边，请判断哪些边可能属于本次攻击路径。
 
@@ -57,10 +55,14 @@ def load_all_scenarios() -> List[str]:
 
 
 def _format_rel_time(edge: Dict[str, Any], ref_t: int) -> str:
-    t = edge.get("first_time")
-    if t is None:
+    t = edge.get("t0")
+    if not t:
+        t = edge.get("t1")
+    if not t:
+        t = edge.get("first_time")
+    if not t:
         t = edge.get("time")
-    if t is None or t == 0 or not ref_t:
+    if not t or not ref_t:
         return "?"
     try:
         dt = (int(t) - int(ref_t)) / 1e9
@@ -75,13 +77,22 @@ def _poi_header(deps: Any) -> Tuple[str, int]:
     if not poi_rows:
         return "目标事件：未知", 0
     first = poi_rows[0]
-    ref_t = min(
-        (int(r.get("time")) for r in poi_rows if r.get("time") is not None and int(r.get("time")) > 0),
-        default=0,
-    )
-    src = first.get("src") or ""
-    sc = first.get("syscall") or ""
-    dst = first.get("dst") or ""
+    times = [
+        int(val)
+        for r in poi_rows
+        for val in (r.get("starttime") if r.get("starttime") is not None else r.get("time"),)
+        if val is not None and int(val) > 0
+    ]
+    ref_t = min(times, default=int(getattr(rec, "poi_t0", 0) or 0))
+    rel = str(first.get("rel") or "")
+    sc = str(first.get("syscall") or "")
+    if rel and (first.get("process_content") or first.get("other")):
+        src, _, dst, _ = content_triple_of(
+            rel, sc, str(first.get("process_content") or ""), str(first.get("other") or "")
+        )
+    else:
+        src = str(first.get("src") or "")
+        dst = str(first.get("dst") or "")
     header = (
         f"## 本次调查任务\n"
         f"- 目标事件（POI）：{src} --{sc}--> {dst}（共 {len(poi_rows)} 次发生）\n"
@@ -90,7 +101,26 @@ def _poi_header(deps: Any) -> Tuple[str, int]:
     return header, ref_t
 
 
-def _format_edge_line(eid: str, edge: Dict[str, Any], ref_t: int) -> str:
+def _edge_args(edge: Dict[str, Any], process_context: Dict[str, Dict[str, Any]]) -> str:
+    direct = str(edge.get("args") or "").strip()
+    if direct:
+        return direct
+    for pid in (edge.get("member_processes") or ()):
+        args = str((process_context.get(str(pid)) or {}).get("owner_args") or "").strip()
+        if args:
+            return args
+    pid = str(edge.get("process_id") or "")
+    if pid:
+        return str((process_context.get(pid) or {}).get("owner_args") or "").strip()
+    return ""
+
+
+def _format_edge_line(
+    eid: str,
+    edge: Dict[str, Any],
+    ref_t: int,
+    process_context: Dict[str, Dict[str, Any]],
+) -> str:
     src = str(edge.get("src") or "")
     sc = str(edge.get("syscall") or "")
     dst = str(edge.get("dst") or "")
@@ -99,7 +129,7 @@ def _format_edge_line(eid: str, edge: Dict[str, Any], ref_t: int) -> str:
     inst = int(edge.get("instances") or len(edge.get("event_ids") or ()) or 1)
     nbytes = int(edge.get("bytes") or 0)
     t_str = _format_rel_time(edge, ref_t)
-    args = str(edge.get("args") or "").strip()
+    args = _edge_args(edge, process_context)
     args_part = f" | args={args[:120]}" if args else ""
     return (
         f"{eid}: [{src_label}] {src} --{sc}--> [{dst_label}] {dst} "
@@ -107,24 +137,15 @@ def _format_edge_line(eid: str, edge: Dict[str, Any], ref_t: int) -> str:
     )
 
 
-def _prepare_stage12(scenario: str, out_path: Path) -> Tuple[PipelineContext, Tuple[Any, ...]]:
+def _prepare_stage12(scenario: str, out_path: Path) -> Tuple[PipelineContext, Any]:
     cfg.load_dotenv()
     cfg_obj = PipelineConfig(
         variant="ablation_wo_bundling",
-        use_motif_evidence=False,
-        real_2hop=True,
-        content_binding=False,
-        split_evidence=False,
-        anchor_pair_confirm=False,
-        subgraph_evidence=False,
-        structured_output=False,
+        rules_enabled=False,
+        kb_mode="universal",
     )
-    fold_path = str(cfg.fold_library_dir() / f"{scenario}.json")
-    rag_render.set_rules_enabled(False)
-    rag_render.set_scenario(scenario)
     ctx = PipelineContext(
         scenario=scenario,
-        fold_lib_path=fold_path,
         out_path=str(out_path),
         config=cfg_obj,
         score_triplets=True,
@@ -185,47 +206,38 @@ def run_one_scenario(
     calls_log = sc_dir / "calls.jsonl"
 
     t0 = time.time()
-    ctx, prepared = _prepare_stage12(scenario, report_path)
-    try:
-        ctx.t0 = t0
-        ctx.budget.request_limit = request_limit
-        (
-            deps,
-            final_confirmed,
-            anchor_keys,
-            pool,
-            _tf,
-            rule_lib_tuple,
-            clean_unexcluded,
-            pruned_background,
-            _rule_evidence_map,
-            ambiguous_candidates,
-        ) = prepared
+    ctx, prep = _prepare_stage12(scenario, report_path)
+    ctx.t0 = t0
+    ctx.budget.request_limit = request_limit
+    deps = prep.deps
+    ambiguous_candidates = prep.ambiguous_candidates
 
-        # 确定性排序，确保切批可复现
-        ordered = sorted(
-            ambiguous_candidates,
-            key=lambda e: (str(e.get("src") or ""), str(e.get("syscall") or ""), str(e.get("dst") or "")),
-        )
-        header, ref_t = _poi_header(deps)
-        n_batches = math.ceil(len(ordered) / batch_size) if ordered else 0
-        print(
-            f"[{time.strftime('%H:%M:%S')}] >>> [wo_bundling] {scenario}: "
-            f"候选边={len(ordered):,}，批大小={batch_size}，总批次={n_batches}，并发={concurrency}",
-            flush=True,
-        )
+    # 确定性排序，确保切批可复现
+    ordered = sorted(
+        ambiguous_candidates,
+        key=lambda e: (str(e.get("src") or ""), str(e.get("syscall") or ""), str(e.get("dst") or "")),
+    )
+    header, ref_t = _poi_header(deps)
+    n_batches = math.ceil(len(ordered) / batch_size) if ordered else 0
+    print(
+        f"[{time.strftime('%H:%M:%S')}] >>> [wo_bundling] {scenario}: "
+        f"候选边={len(ordered):,}，批大小={batch_size}，总批次={n_batches}，并发={concurrency}",
+        flush=True,
+    )
 
-        model = make_model()
-        cb = BudgetCallback(ctx.budget, node="flat_edge_judge")
-        log_lock = threading.Lock()
+    process_context = dict(getattr(deps.record, "process_context", None) or {})
+    model = make_model()
+    log_lock = threading.Lock()
+    budget_lock = threading.Lock()
 
-        def _judge_batch(b_idx: int) -> Dict[str, Any]:
-            ckpt = batches_dir / f"batch_{b_idx:04d}.json"
-            chunk = ordered[b_idx * batch_size : (b_idx + 1) * batch_size]
-            if ckpt.is_file():
-                cached = json.loads(ckpt.read_text(encoding="utf-8"))
-                if int(cached.get("size") or 0) == len(chunk) and cached.get("ok"):
-                    # 恢复断点时累加已记录的 token 与调用计数
+    def _judge_batch(b_idx: int) -> Dict[str, Any]:
+        ckpt = batches_dir / f"batch_{b_idx:04d}.json"
+        chunk = ordered[b_idx * batch_size : (b_idx + 1) * batch_size]
+        if ckpt.is_file():
+            cached = json.loads(ckpt.read_text(encoding="utf-8"))
+            if int(cached.get("size") or 0) == len(chunk) and cached.get("ok"):
+                # 恢复断点时线程安全地累加单批独立记录的 token 与调用计数
+                with budget_lock:
                     ctx.budget.charge(
                         "flat_edge_judge",
                         int(cached.get("tokens_in") or 0),
@@ -234,168 +246,145 @@ def run_one_scenario(
                         ok=True,
                     )
                     ctx.budget.request_attempts += 1
-                    return cached
+                return cached
 
-            lines = [header, f"## 第 {b_idx + 1}/{n_batches} 批待判边（共 {len(chunk)} 条）"]
-            valid_ids: set[str] = set()
-            for j, edge in enumerate(chunk, 1):
-                eid = f"E{j}"
-                valid_ids.add(eid)
-                lines.append(_format_edge_line(eid, edge, ref_t))
-            user_prompt = "\n".join(lines)
+        lines = [header, f"## 第 {b_idx + 1}/{n_batches} 批待判边（共 {len(chunk)} 条）"]
+        valid_ids: set[str] = set()
+        for j, edge in enumerate(chunk, 1):
+            eid = f"E{j}"
+            valid_ids.add(eid)
+            lines.append(_format_edge_line(eid, edge, ref_t, process_context))
+        user_prompt = "\n".join(lines)
 
-            before_in = ctx.budget.tokens_in
-            before_out = ctx.budget.tokens_out
-            bt0 = time.perf_counter()
-            parsed = call_json(
-                model,
-                FLAT_SYSTEM_PROMPT,
-                user_prompt,
-                config={"callbacks": [cb]},
-                role="flat_edge_judge",
-                request_budget=ctx.budget,
+        # 每批使用独立 LlmBudget 收集本批真实 token 用量，杜绝多线程并发串账
+        batch_budget = LlmBudget()
+        batch_cb = BudgetCallback(batch_budget, node="flat_edge_judge")
+        bt0 = time.perf_counter()
+        parsed = call_json(
+            model,
+            FLAT_SYSTEM_PROMPT,
+            user_prompt,
+            config={"callbacks": [batch_cb]},
+            role="flat_edge_judge",
+            request_budget=ctx.budget,
+        )
+        ms = (time.perf_counter() - bt0) * 1000.0
+        ok = bool(parsed.get("_raw_ok"))
+        with budget_lock:
+            ctx.budget.charge(
+                "flat_edge_judge",
+                batch_budget.tokens_in,
+                batch_budget.tokens_out,
+                ms,
+                ok=ok,
+                error=str(parsed.get("_error") or ""),
             )
-            ms = (time.perf_counter() - bt0) * 1000.0
-            ok = bool(parsed.get("_raw_ok"))
-            keep_ids: List[str] = []
-            reasons: Dict[str, str] = {}
-            if ok:
-                raw_keep = parsed.get("keep")
-                if isinstance(raw_keep, list):
-                    keep_ids = [str(x).strip() for x in raw_keep if str(x).strip() in valid_ids]
-                raw_reasons = parsed.get("reasons")
-                if isinstance(raw_reasons, dict):
-                    reasons = {
-                        str(k).strip(): str(v)[:120]
-                        for k, v in raw_reasons.items()
-                        if str(k).strip() in valid_ids
-                    }
+        keep_ids: List[str] = []
+        reasons: Dict[str, str] = {}
+        if ok:
+            raw_keep = parsed.get("keep")
+            if isinstance(raw_keep, list):
+                keep_ids = [str(x).strip() for x in raw_keep if str(x).strip() in valid_ids]
+            raw_reasons = parsed.get("reasons")
+            if isinstance(raw_reasons, dict):
+                reasons = {
+                    str(k).strip(): str(v)[:120]
+                    for k, v in raw_reasons.items()
+                    if str(k).strip() in valid_ids
+                }
 
-            rec = {
-                "batch_index": b_idx,
-                "size": len(chunk),
-                "ok": ok,
-                "keep": keep_ids,
-                "reasons": reasons,
-                "error": str(parsed.get("_error") or ""),
-                "ms": round(ms, 1),
-                "tokens_in": max(0, ctx.budget.tokens_in - before_in),
-                "tokens_out": max(0, ctx.budget.tokens_out - before_out),
-            }
-            if ok:
-                ckpt.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-            with log_lock:
-                with calls_log.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            return rec
-
-        batch_results: Dict[int, Dict[str, Any]] = {}
-        if n_batches > 0:
-            done_cnt = 0
-            with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool_ex:
-                futs = {pool_ex.submit(_judge_batch, i): i for i in range(n_batches)}
-                for fut in as_completed(futs):
-                    b_idx = futs[fut]
-                    batch_results[b_idx] = fut.result()
-                    done_cnt += 1
-                    if done_cnt % 10 == 0 or done_cnt == n_batches:
-                        print(
-                            f"[{time.strftime('%H:%M:%S')}] [wo_bundling] {scenario} 进度: "
-                            f"{done_cnt}/{n_batches} 批 | tokens={ctx.budget.tokens_total:,}",
-                            flush=True,
-                        )
-
-        llm_confirmed: List[Dict[str, Any]] = []
-        excluded_edges: List[Dict[str, Any]] = []
-        remaining_ambiguous: List[Dict[str, Any]] = []
-
-        for b_idx in range(n_batches):
-            chunk = ordered[b_idx * batch_size : (b_idx + 1) * batch_size]
-            res = batch_results[b_idx]
-            if not res.get("ok"):
-                for edge in chunk:
-                    e_copy = dict(edge)
-                    e_copy["verdict"] = "unknown"
-                    e_copy["origin"] = "kept"
-                    e_copy["decision_source"] = "llm_flat_error"
-                    e_copy["reason"] = f"无聚合直判批次失败保守保留: {res.get('error', '')}"
-                    remaining_ambiguous.append(e_copy)
-                continue
-            keep_set = set(res.get("keep") or ())
-            reasons = res.get("reasons") or {}
-            for j, edge in enumerate(chunk, 1):
-                eid = f"E{j}"
-                e_copy = dict(edge)
-                if eid in keep_set:
-                    rsn = reasons.get(eid) or "无聚合直判判定与攻击相关"
-                    e_copy["verdict"] = "all"
-                    e_copy["origin"] = "confirmed"
-                    e_copy["decision_source"] = "llm_flat_keep"
-                    e_copy["verdict_reason"] = rsn
-                    e_copy["reason"] = rsn
-                    llm_confirmed.append(e_copy)
-                else:
-                    e_copy["verdict"] = "none"
-                    e_copy["origin"] = "excluded"
-                    e_copy["decision_source"] = "llm_flat_drop"
-                    e_copy["reason"] = "无聚合直判判定与攻击无关"
-                    excluded_edges.append(e_copy)
-
-        # 复用与主线完全相同的阶段 5-7 后处理与评分
-        purified_confirmed, unpromoted_ambiguous = s5_causal_heal.run(
-            llm_confirmed, final_confirmed, clean_unexcluded, excluded_edges, anchor_keys
-        )
-        final_confirmed_map, debris_pruned, final_unexcluded, final_excluded = s6_pruning.run(
-            ctx,
-            purified_confirmed,
-            pool,
-            unpromoted_ambiguous,
-            pruned_background,
-            remaining_ambiguous,
-            excluded_edges,
-        )
-        final_confirmed_map, final_unexcluded, temporal_removed, temporal_stats = (
-            temporal_pruning.run_bidirectional(deps, final_confirmed_map, final_unexcluded)
-        )
-        final_excluded.extend(temporal_removed)
-
-        _patterns, _admitted, audit, _role_cuts = rule_lib_tuple
-        ev = s7_reporting.run(
-            ctx,
-            final_confirmed_map=final_confirmed_map,
-            final_unexcluded=final_unexcluded,
-            final_excluded=final_excluded,
-            pruned_background=pruned_background,
-            ambiguous_candidates=ambiguous_candidates,
-            llm_confirmed=llm_confirmed,
-            debris_pruned=debris_pruned,
-            audit_dict=audit,
-            temporal_stats=temporal_stats,
-            deps=deps,
-        )
-        return {
-            "scenario": scenario,
-            "report_path": str(report_path),
-            "steps_hit": int(ev["steps_hit"]),
-            "steps_total": int(ev["steps_total"]),
-            "recall": float(ev["recall"]),
-            "correct_edges": int(ev["correct_edges"]),
-            "reported_triples": int(ev["reported_triples"]),
-            "precision": float(ev["precision"]),
-            "llm_calls": int(ctx.budget.calls),
-            "llm_request_attempts": int(ctx.budget.request_attempts),
-            "llm_tokens_in": int(ctx.budget.tokens_in),
-            "llm_tokens_out": int(ctx.budget.tokens_out),
-            "llm_tokens_total": int(ctx.budget.tokens_total),
-            "elapsed_seconds": round(float(ev["elapsed"]), 3),
-            "confirmed_count": len(final_confirmed_map),
-            "unexcluded_count": len(final_unexcluded),
-            "retained_count": int(ev["retained_edges"]),
-            "excluded_count": len(final_excluded),
-            "variant": "ablation_wo_bundling",
+        rec = {
+            "batch_index": b_idx,
+            "size": len(chunk),
+            "ok": ok,
+            "keep": keep_ids,
+            "reasons": reasons,
+            "error": str(parsed.get("_error") or ""),
+            "ms": round(ms, 1),
+            "tokens_in": batch_budget.tokens_in,
+            "tokens_out": batch_budget.tokens_out,
         }
-    finally:
-        rag_render.close()
+        if ok:
+            ckpt.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+        with log_lock:
+            with calls_log.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return rec
+
+    batch_results: Dict[int, Dict[str, Any]] = {}
+    if n_batches > 0:
+        done_cnt = 0
+        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool_ex:
+            futs = {pool_ex.submit(_judge_batch, i): i for i in range(n_batches)}
+            for fut in as_completed(futs):
+                b_idx = futs[fut]
+                batch_results[b_idx] = fut.result()
+                done_cnt += 1
+                if done_cnt % 10 == 0 or done_cnt == n_batches:
+                    print(
+                        f"[{time.strftime('%H:%M:%S')}] [wo_bundling] {scenario} 进度: "
+                        f"{done_cnt}/{n_batches} 批 | tokens={ctx.budget.tokens_total:,}",
+                        flush=True,
+                    )
+
+    llm_confirmed: List[Dict[str, Any]] = []
+    excluded_edges: List[Dict[str, Any]] = []
+    remaining_ambiguous: List[Dict[str, Any]] = []
+
+    for b_idx in range(n_batches):
+        chunk = ordered[b_idx * batch_size : (b_idx + 1) * batch_size]
+        res = batch_results[b_idx]
+        if not res.get("ok"):
+            for edge in chunk:
+                e_copy = dict(edge)
+                e_copy["verdict"] = "unknown"
+                e_copy["origin"] = "kept"
+                e_copy["decision_source"] = "llm_flat_error"
+                e_copy["reason"] = f"无聚合直判批次失败保守保留: {res.get('error', '')}"
+                remaining_ambiguous.append(e_copy)
+            continue
+        keep_set = set(res.get("keep") or ())
+        reasons = res.get("reasons") or {}
+        for j, edge in enumerate(chunk, 1):
+            eid = f"E{j}"
+            e_copy = dict(edge)
+            if eid in keep_set:
+                rsn = reasons.get(eid) or "无聚合直判判定与攻击相关"
+                e_copy["verdict"] = "all"
+                e_copy["origin"] = "confirmed"
+                e_copy["decision_source"] = "llm_flat_keep"
+                e_copy["verdict_reason"] = rsn
+                e_copy["reason"] = rsn
+                llm_confirmed.append(e_copy)
+            else:
+                e_copy["verdict"] = "none"
+                e_copy["origin"] = "excluded"
+                e_copy["decision_source"] = "llm_flat_drop"
+                e_copy["reason"] = "无聚合直判判定与攻击无关"
+                excluded_edges.append(e_copy)
+
+    ev = InvestigationRunner.finish(ctx, prep, llm_confirmed, excluded_edges, remaining_ambiguous)
+    return {
+        "scenario": scenario,
+        "report_path": str(report_path),
+        "steps_hit": int(ev["steps_hit"]),
+        "steps_total": int(ev["steps_total"]),
+        "recall": float(ev["recall"]),
+        "correct_edges": int(ev["correct_edges"]),
+        "reported_triples": int(ev["reported_triples"]),
+        "precision": float(ev["precision"]),
+        "llm_calls": int(ctx.budget.calls),
+        "llm_request_attempts": int(ctx.budget.request_attempts),
+        "llm_tokens_in": int(ctx.budget.tokens_in),
+        "llm_tokens_out": int(ctx.budget.tokens_out),
+        "llm_tokens_total": int(ctx.budget.tokens_total),
+        "elapsed_seconds": round(float(ev["elapsed"]), 3),
+        "confirmed_count": int(ev["confirmed_edges"]),
+        "unexcluded_count": int(ev["unexcluded_count"]),
+        "retained_count": int(ev["retained_edges"]),
+        "excluded_count": int(ev["excluded_count"]),
+        "variant": "ablation_wo_bundling",
+    }
 
 
 def _aggregate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -439,7 +428,12 @@ def main() -> int:
         help="指定场景名（可重复传入）；省略则运行全部 10 个 Sysdig 场景",
     )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
-    parser.add_argument("--batch-size", type=int, default=200, help="每批送入大模型的单边条数（默认 200）")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=100,
+        help="每批送入大模型的单边条数（默认 100；200 在攻击密集批次易触发 60s 网关超时）",
+    )
     parser.add_argument("--concurrency", type=int, default=None, help="并发请求数（默认读取 navigator.toml）")
     parser.add_argument("--skip-existing", action="store_true", help="跳过已有 report.json 的场景并纳入汇总")
     parser.add_argument("--request-limit", type=int, default=None, help="可选单场景模型请求上限（默认不限）")
@@ -456,20 +450,17 @@ def main() -> int:
         tot_cand = 0
         tot_batches = 0
         for sc in scenarios:
-            _ctx, prepared = _prepare_stage12(sc, Path("tmp_preflight.json"))
-            try:
-                ambiguous = prepared[-1]
-                n_cand = len(ambiguous)
-                n_bat = math.ceil(n_cand / args.batch_size) if n_cand else 0
-                tot_cand += n_cand
-                tot_batches += n_bat
-                print(
-                    f"FLAT_PREFLIGHT scenario={sc:40s} candidates={n_cand:7,d} "
-                    f"batches({args.batch_size})={n_bat:4d} requests_sent=0",
-                    flush=True,
-                )
-            finally:
-                rag_render.close()
+            _ctx, prep = _prepare_stage12(sc, Path("tmp_preflight.json"))
+            ambiguous = prep.ambiguous_candidates
+            n_cand = len(ambiguous)
+            n_bat = math.ceil(n_cand / args.batch_size) if n_cand else 0
+            tot_cand += n_cand
+            tot_batches += n_bat
+            print(
+                f"FLAT_PREFLIGHT scenario={sc:40s} candidates={n_cand:7,d} "
+                f"batches({args.batch_size})={n_bat:4d} requests_sent=0",
+                flush=True,
+            )
         print(
             f"FLAT_PREFLIGHT TOTAL scenarios={len(scenarios)} candidates={tot_cand:,} "
             f"batches({args.batch_size})={tot_batches} requests_sent=0",

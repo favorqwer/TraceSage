@@ -55,7 +55,7 @@ class Config:
     max_line_chars: int = 320
     output_root: Path = MODULE_ROOT / "output"
     prompt_dir: Path = MODULE_ROOT / "prompts"
-    scenarios_file: Path = REPO_ROOT / "provenance" / "config" / "scenarios.json"
+    scenarios_file: Path = REPO_ROOT / "attack_graph" / "config" / "scenarios.json"
     neo4j_uri: str = "bolt://127.0.0.1:7687"
     neo4j_user: str = "neo4j"
     neo4j_password: str = ""
@@ -124,9 +124,9 @@ def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
         "log_prompts": bool(raw.get("log_prompts", True)),
         "payload_preview_chars": int(raw.get("payload_preview_chars", 48)),
         "max_line_chars": int(raw.get("max_line_chars", 320)),
-        "output_root": _abs(raw.get("output_root", "output/plain-llm-runs")),
+        "output_root": _abs(raw.get("output_root", "output/runs/plain-llm")),
         "prompt_dir": _abs(raw.get("prompt_dir", "experiments/plain_llm/prompts")),
-        "scenarios_file": _abs(raw.get("scenarios_file", "provenance/config/scenarios.json")),
+        "scenarios_file": _abs(raw.get("scenarios_file", "attack_graph/config/scenarios.json")),
         "neo4j_uri": str(raw.get("neo4j_uri") or env.get("NEO4J_URI") or "bolt://127.0.0.1:7687"),
         "neo4j_user": str(raw.get("neo4j_user") or env.get("NEO4J_USER") or "neo4j"),
         "neo4j_password": str(raw.get("neo4j_password") or env.get("NEO4J_PASSWORD") or ""),
