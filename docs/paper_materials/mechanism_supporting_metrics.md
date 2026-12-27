@@ -1,6 +1,8 @@
 # 论文三大核心机制实测支撑数据报告
 *(Fine-Grained Mechanism Supporting Evaluation Report)*
 
+> **【已过期 · 仅历史留档】** 本文件基于 2026-11-27 的旧正式基线（`output/attack-graph-baseline/`，规则快照 `output/rule-kg/v1`）与旧留一折流程撰写；其中“留一折规则检索”“机制 B 15/15”等口径已废弃，数字与当前 `attack_graph/` 四模块主线（统一单文件规则库 `output/rule-kg/v2/knowledge_base.json`，零留一折，主实验全部 `--kb-mode full`）不对应。当前实验口径见 `docs/design/研究点一完整与消融实验计划.md` 与 `docs/agents/test-runbook.md`。本文件不得用于论文数据引用，待新实验完成后重写。
+
 > **文档定位**：本报告汇总 TraceSage 在 10 个标准 APT 攻击场景（场景 9 为 `9_Site_Defacement`，总标注步骤 `825`）下，针对论文方法论三大核心机制（机制 A：行为抽象与结构剪枝；机制 B：留一折规则检索；机制 C：后验状态机事实校验与安全降级）的 7 项物理测量数据。
 > **测量范围与数据来源**：全部指标均基于当前正式基线产物 `output/attack-graph-baseline/summary_v2.json` 与 `output/attack-graph-baseline/reports_v2/*.json.gz`（零 Neo4j `.tsg` 主线，仓库基线 `e776edc`）实测重算，与 `docs/paper_materials/paper_experimental_results.md` 四方法主表口径完全一致。宏观去噪压缩率同时对照同源无剪枝上界 `output/backward-closure-runs/tsg_v1/summary.json`（POI 后向因果闭包）与 `output/engine-runs/top10/summary.json`（DEPIMPACT Top-10）。
 

@@ -1,5 +1,7 @@
 
 
+> **【已过期 · 仅历史留档】** 本文件基于 2026-11-27 的旧正式基线（`output/attack-graph-baseline/`，规则快照 `output/rule-kg/v1`）与旧留一折流程撰写；其中“留一折规则检索”“机制 B 15/15”等口径已废弃，数字与当前 `attack_graph/` 四模块主线（统一单文件规则库 `output/rule-kg/v2/knowledge_base.json`，零留一折，主实验全部 `--kb-mode full`）不对应。当前实验口径见 `docs/design/研究点一完整与消融实验计划.md` 与 `docs/agents/test-runbook.md`。本文件不得用于论文数据引用，待新实验完成后重写。
+
 ## 四. 核心创新点一：受因果拓扑硬约束的神经-符号协同调查架构
 *(Topology-Constrained Neuro-Symbolic Reasoning Architecture)*
 

@@ -3,7 +3,7 @@
 用法示例（dry-run，不写库）：
 
     python parser/cdm_main.py \
-      --archive Transparent_Computing_Engagement_3_Dataset/data/theia/ta1-theia-e3-official-6r.json.tar.gz \
+      --archive datasets/darpa-e3/data/theia/ta1-theia-e3-official-6r.json.tar.gz \
       --scenario TC_E3_THEIA_20180410 \
       --member-from 0 --member-to 1 \
       --time-from 2018-04-10T17:30:00Z --time-to 2018-04-10T19:30:00Z \

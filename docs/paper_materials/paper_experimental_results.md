@@ -1,5 +1,7 @@
 # 论文核心实验实测数据表
 
+> **【已过期 · 仅历史留档】** 本文件基于 2026-11-27 的旧正式基线（`output/attack-graph-baseline/`，规则快照 `output/rule-kg/v1`）与旧留一折流程撰写；其中“留一折规则检索”“机制 B 15/15”等口径已废弃，数字与当前 `attack_graph/` 四模块主线（统一单文件规则库 `output/rule-kg/v2/knowledge_base.json`，零留一折，主实验全部 `--kb-mode full`）不对应。当前实验口径见 `docs/design/研究点一完整与消融实验计划.md` 与 `docs/agents/test-runbook.md`。本文件不得用于论文数据引用，待新实验完成后重写。
+
 - **统一基线与评分口径**：10 个标准 APT 攻击场景（仓库基线 `e776edc`，场景 9 为 `9_Site_Defacement`，总标注步骤 `825`），全部在零 Neo4j 环境下基于同一份 `graphs/*.tsg` 单文件图索引实测，统一采用 `triplet-v1` 口径（`tools/score_report_product.py` / `tools/score_graph_product.py`）：召回率 `R` 按标注攻击步骤计算，查准率 `P` 按去重 `(源, 系统调用, 目标)` 三元组计算，`F1 = 2RP/(R+P)`，残留误报三元组 `FP = Reported Triples - Correct Triples`，噪音削减率 `NRR = (1 - FP / FP_BC) × 100%`。
 - **四套对比方法数据源**：
   1. **POI 后向因果闭包（基础对照）**：`output/backward-closure-runs/tsg_v1/summary.json`（严格按 $e_1.\text{start\_ns} \le e_2.\text{end\_ns}$ 从 POI 反向展开，不做任何剪枝，代表单向后向回溯的召回上界）。

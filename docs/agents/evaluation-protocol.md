@@ -4,10 +4,10 @@
 
 ## 基线产物落盘位置
 
-- 当前主线 `attack_graph/` 的唯一正式基线存放目录为 `output/attack-graph-baseline/`：基于零 Neo4j 环境（`output/parser-v2/*.tsg` 单文件 `tsg-v2` 索引 + `output/rule-kg/v1` 本地规则快照），固化 10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`；在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
-- 既有 `provenance/` 模块的冻结基线/备份留在 `output/provenance-baseline/`：包含 10 份压缩报告、`summary_v2.json`、代码指纹与 `OVERVIEW.md`（由 `tools/promote_v2_baseline.py` 生成），作为历史对照组参照，严禁擅自覆盖。
+- 当前主线 `attack_graph/` 的唯一正式基线存放目录为 `output/attack-graph-baseline/`：基于零 Neo4j 环境（`output/parser-v2/*.tsg` 单文件 `tsg-v2` 索引；该基线由历史规则快照 `output/rule-kg/v1` 生成，当前统一规则库为 `output/rule-kg/v2/knowledge_base.json`，零留一折），固化 10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`；在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
+- 历史冻结基线归档保留在 `output/provenance-baseline/`：包含 10 份压缩报告、`summary_v2.json`、代码指纹、`tested-source.zip` 与 `OVERVIEW.md`，作为历史对照组只读留档，严禁擅自覆盖。
 - 调查引擎（DEPIMPACT，位于 `experiments/DEPIMPACT`）的基线一律写 `output/engine-baseline/<场景名>/`：`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 对同一份产物的完整评分输出；汇总与口径写在 `output/engine-baseline/OVERVIEW.md`。
-- 当次用的运行时测试与消融产物分别写 `output/attack-graph-runs/`、`output/provenance-runs/`、`output/engine-runs/`、`output/plain-llm-runs/`；这些目录不得当作正式基线。
+- 当次运行时测试与消融产物统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`）；这些目录不得当作正式基线。
 - 引擎批跑必须向 `tools/run_all_engine_v2.py` 显式传入 `--output-root`；当次评测使用独立目录。
 - 历史基线的输入与代码指纹使用当次运行记录的路径。复核历史归档时，在对应代码版本和归档所记录的路径下核对文件内容，新运行使用当前目录和重新生成的指纹。
 
@@ -40,12 +40,10 @@ python tools/score_graph_product.py <baseline.json> --gt groundtruth/darpa-e5/<�
 
 - 召回按步骤：必标条目（含 POI）与规则各算 1 步；POI 固定计入分母，只有输出边携带
   原始 POI 事件编号才算命中。查准按 `(源, 系统调用, 目标)` 去重三元组。
-- 归档对比产物在 `output/experiment-archives/darpa-e{3,5}/triplet-v1/`；
-  `output/e3e5-gt-freeze-verification.json` 记录 9 份 GT 与 32 组归档报告（E3 5×4、E5 4×3）
+- 归档对比产物在 `output/archives/experiment-archives/darpa-e{3,5}/triplet-v1/`；
+  `output/archives/e3e5-gt-freeze-verification.json` 记录 9 份 GT 与 32 组归档报告（E3 5×4、E5 4×3）
   的重评结果，32/32 与归档分数逐字段一致。
-- 旧事件评分入口 `tools/score_event_product.py` 及其
-  `scoring-scope.json`、`*.gt-to-tsg.json` 映射已退役；原始标注与审计证据留档在
-  `output/darpa-e{3,5}-final-evidence/raw-groundtruth/`。
+- 原始标注与审计证据留档在 `output/archives/darpa-e{3,5}-final-evidence/raw-groundtruth/`。
 
 ## 研究点二路径级双阶段评测口径
 

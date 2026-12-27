@@ -2,7 +2,7 @@
 
 **适用范围**：需要理解图模型字段、修改建图/写图逻辑、编写图查询或 Cypher、判定某条系统调用落到哪条边，或阅读 groundtruth 标注时读本文件。日常汇报、规划与文档整理不必读。
 
-图模型以 `parser` 代码为准，完整字段口径见 `parser/README.md`，建模公理见 `docs/PROVENANCE_GRAPH_MODELING_AXIOMS.md`。本文件是 agent 判定用的契约口径；实现细节（读取后端、模板字段、已知边界）以 `parser/README.md` 为准。
+图模型以 `parser` 代码为准，完整字段口径见 `parser/README.md`，建模公理见 `docs/design/PROVENANCE_GRAPH_MODELING_AXIOMS.md`。本文件是 agent 判定用的契约口径；实现细节（读取后端、模板字段、已知边界）以 `parser/README.md` 为准。
 
 ## 核心边界
 

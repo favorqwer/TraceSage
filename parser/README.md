@@ -90,22 +90,22 @@ python parser/main.py --detect-backends
 
 # 只解析、不写图（推荐先跑这个）
 python parser/main.py \
-  --scap attack/data/5/capture.scap \
+  --scap datasets/sysdig/data/5/capture.scap \
   --scenario 5_Exposed_Service_Pivot \
   --dry-run
 
 # 开发用小样本（容器/主趟都只读前 N 个事件）
 python parser/main.py \
-  --scap attack/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware \
+  --scap datasets/sysdig/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware \
   --dry-run --max-events 20000 --out-dir tmp/parser-run
 
 # 默认直出单文件全属性索引（--sink tsg，默认写至 output/parser-v2/<scenario>.tsg，可用 --tsg-out 指定路径）
 python parser/main.py \
-  --scap attack/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware
+  --scap datasets/sysdig/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware
 
 # 可选：兼容导入 Neo4j（默认清掉该 host_id 的旧图；库名默认 attack-<scenario>）
 python parser/main.py \
-  --scap attack/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware \
+  --scap datasets/sysdig/data/1/capture.scap --scenario 1_Web_Exploit_Ransomware \
   --sink neo4j --neo4j-database attack-1-web-exploit-ransomware-v2
 ```
 
@@ -297,10 +297,9 @@ JSON 模式是 `null`。`<NA>` 在解码时还原成缺失语义。
 
 - **导出符号**（`parser.tsg_format`）：`TSGReader`、`TSGWriter`、`TSGEdge`、`TSG_VERSION`、`MAGIC`、`HEADER_STRUCT`、`EDGE_RECORD`、`REL_CODES`、`REL_BY_CODE`。
 - **写端路径**：
-  - 流式解析直出：`parser/main.py` 默认使用 `--sink tsg`，通过 `parser/provenance/adapters/tsg_writer.py`（`TSGGraphWriter`）从 `.scap` 直接构建 `output/parser-v2/<scenario>.tsg`；
-  - 既有库迁移与重打包：`tools/export_neo4j_to_tsg.py` 从标准 `-v2` Neo4j 库导出或原地重打包为 `TSG2`。
+  - 流式解析直出：`parser/main.py` 默认使用 `--sink tsg`，通过 `parser/provenance/adapters/tsg_writer.py`（`TSGGraphWriter`）从 `.scap` 直接构建 `output/parser-v2/<scenario>.tsg`。
 - **读端接入**：
-  - 研究点一：`attack_graph/closure/snapshot.py` 通过 `TSGSource` 读取 `.tsg` 展开闭包、定位 POI 并向阶段 6.5 提供只读查询；
+  - 研究点一：`attack_graph/causal/tsg_source.py` 通过 `TSGSource` 读取 `.tsg` 展开闭包、定位 POI 并提供只读查询；
   - 研究点二：`attack_path/_bridge.py` 提供 `open_graph(scenario)` 打开 `TSGReader`；
   - 官方评分：`tools/rules_match.py` 优先从 `output/parser-v2/<scenario>.tsg` 读取顶点标签完成 `possible` 规则端点判定。
 

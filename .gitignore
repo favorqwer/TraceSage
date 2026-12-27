@@ -5,13 +5,11 @@ Thumbs.db
 .venv/
 .env
 input/
+datasets/
 output/
-paper/
+docs/papers/
 tmp/
 tmp.md
-provenance-agent/tests/
-attack/
-开题报告v2.docx
 *.patch
 
 # Java 编译产物与字节码
@@ -20,17 +18,10 @@ experiments/DEPIMPACT/build/
 experiments/DEPIMPACT/.baseline-classes/
 experiments/DEPIMPACT/.baseline-build/
 
-# 工具运行期临时缓存
-gt-annotator/tmp/
+# 本地工具缓存与第三方依赖副本
 .claude/
-
-# 第三方数据集、依赖副本与本地工具状态
-Transparent_Computing_Engagement_*_Dataset/
 experiments/DEPCOMM/deps/
-.workbuddy-ai/
 
-# 规则库二进制产物（可由 tools/rebuild_library.py --from-scratch 重建）
-provenance/config/rules-library/*.bitmaps.bin
-provenance/config/rules-library/*.coverage.json.gz
+# 历史规则库二进制产物
 attack_graph/config/rules-library/*.bitmaps.bin
 attack_graph/config/rules-library/*.coverage.json.gz
