@@ -310,7 +310,7 @@ def _has_strong_signal(edge: LogicEdge) -> bool:
     if edge.confirmed_count > 0 and has_positive_llm_verdict(edge):
         return True
     for r in edge.rag_rules:
-        if float(r.get("weighted_lr") or r.get("lr") or 0.0) >= 2.0:
+        if r.get("source") == "universal_axiom" or float(r.get("weighted_lr") or r.get("lr") or 0.0) >= 2.0:
             return True
     return False
 
@@ -324,14 +324,17 @@ def extract_node_observation(
 
     max_lr = 0.0
     max_prec = 0.0
+    has_universal_axiom = False
     for r in edge.rag_rules:
+        if r.get("source") == "universal_axiom":
+            has_universal_axiom = True
         wlr = float(r.get("weighted_lr") or r.get("lr") or 0.0)
         prec = float(r.get("precision") or 0.0)
         if wlr > max_lr:
             max_lr = wlr
         if prec > max_prec:
             max_prec = prec
-    if max_lr >= 10.0 or (max_lr >= 4.0 and max_prec >= 0.7):
+    if has_universal_axiom or max_lr >= 10.0 or (max_lr >= 4.0 and max_prec >= 0.7):
         h_val = 2
     elif max_lr >= 2.0 or (len(edge.rag_rules) > 0 and max_lr > 0.0):
         h_val = 1
@@ -424,7 +427,8 @@ def extract_edge_feature(
     log_bytes = min(1.0, math.log1p(max(0, int(edge.total_bytes))) / 20.0)
 
     max_lr = max((float(r.get("weighted_lr") or r.get("lr") or 0.0) for r in edge.rag_rules), default=0.0)
-    has_rag_strong = 1.0 if max_lr >= 2.0 else 0.0
+    has_univ_ax = any(r.get("source") == "universal_axiom" for r in edge.rag_rules)
+    has_rag_strong = 1.0 if (has_univ_ax or max_lr >= 2.0) else 0.0
     has_llm_conf = 1.0 if (
         edge.confirmed_count > 0
         and any(v.lower() in _POSITIVE_LLM_VERDICTS for v in edge.llm_verdicts if v)

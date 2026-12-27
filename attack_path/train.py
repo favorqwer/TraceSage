@@ -2,7 +2,7 @@
 
 示例：
     python -m attack_path.train --scenarios 9_Site_Defacement --output tmp/rp2_runs/demo_9_model.json
-    python -m attack_path.train --output output/attack-path-runs/bn_model.json
+    python -m attack_path.train --output output/runs/attack-path/bn_model.json
 """
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        default=REPO_ROOT / "output/attack-path-runs/bn_model.json",
+        default=REPO_ROOT / "output/runs/attack-path/bn_model.json",
         help="模型文件输出路径（支持 .json 或 .json.gz）",
     )
     parser.add_argument("--threads", type=int, default=1, help="数值计算线程数（默认 1）")

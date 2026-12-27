@@ -24,9 +24,9 @@ _NONBLOCK_CONNECT_INPROGRESS = -115
 
 def _load_attack_graph_helpers() -> tuple[frozenset[str], Callable[[Any], bool], Callable[[Any], tuple[str, str]]]:
     ensure_attack_graph_on_path()
-    tp = importlib.import_module("core.stages.temporal_pruning")
-    net = importlib.import_module("domain.network")
-    stateless_hubs = frozenset(getattr(tp, "_STATELESS_HUBS", ()))
+    onto = importlib.import_module("os_ontology")
+    net = importlib.import_module("models")
+    stateless_hubs = frozenset(onto.STATELESS_HUBS)
     is_dns = getattr(net, "is_loopback_dns_resolver")
     parse_ep = getattr(net, "parse_endpoint")
     return stateless_hubs, is_dns, parse_ep

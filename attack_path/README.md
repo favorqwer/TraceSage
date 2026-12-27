@@ -47,8 +47,8 @@
 |---|---|---|---|
 | 第一阶段：图数据准备与无环化 | 问题 1 ～ 8 | **已完成** | 10/10 严格无环、0 死端非终点节点、0 折叠时间倒挂、10/10 主路径物理可达 |
 | 第二阶段：路径标注与评测体系 | 问题 9 ～ 16 | **已完成** | 10 份 `groundtruth/sysdig/path/*.path_gt.json` 全部通过 6 项门禁校验；五类边传播标签与按操作边有序严格评测稳定运行 |
-| 第三阶段：候选生成、贝叶斯建模与联合推理 | 问题 17 ～ 23 | **已完成融合并验证** | `52/52` 单元测试通过（`0.371s`）；独立固化模型 `output/attack-path-runs/bn_model_10scenarios.json`（`--threads 1`、10 场景训练、`2000/2000` 步，训练总耗时 `270.95s` / 拟合 `140.69s`）加载后在同一批 10 场景上评测，结果为 `cov(P/A)=1.00/1.00`，`Hit@1/3/5/10(P)=0.70/0.80/0.90/0.90`，`Hit@1/5(A)=0.70/1.00`，`MRR(P/A)=0.7729/0.8200`，`FP@5=0.60`，单场景平均推理耗时 `3.1387s`（双进程加载查路径逐条一致） |
-| 第四阶段与外部衔接 | 问题 24 ～ 27 | **待推进** | 详见交接总文档 `docs/研究点二实现问题清单与解决方案.md` |
+| 第三阶段：候选生成、贝叶斯建模与联合推理 | 问题 17 ～ 23 | **已完成融合并验证** | `52/52` 单元测试通过（`0.371s`）；独立固化模型 `output/runs/attack-path/bn_model_10scenarios.json`（`--threads 1`、10 场景训练、`2000/2000` 步，训练总耗时 `270.95s` / 拟合 `140.69s`）加载后在同一批 10 场景上评测，结果为 `cov(P/A)=1.00/1.00`，`Hit@1/3/5/10(P)=0.70/0.80/0.90/0.90`，`Hit@1/5(A)=0.70/1.00`，`MRR(P/A)=0.7729/0.8200`，`FP@5=0.60`，单场景平均推理耗时 `3.1387s`（双进程加载查路径逐条一致） |
+| 第四阶段与外部衔接 | 问题 24 ～ 27 | **待推进** | 详见交接总文档 `docs/design/研究点二实现问题清单与解决方案.md` |
 
 ## 4. 校验测试与运行命令
 
@@ -60,10 +60,10 @@ python -m unittest discover -s attack_path/tests -p "test_*.py" -v
 python -m attack_path.diagnose
 
 # 1. 独立训练并保存 10 场景模型（固定单线程 + 2000 步）
-python -m attack_path.train --threads 1 --reuse-cache --output output/attack-path-runs/bn_model_10scenarios.json
+python -m attack_path.train --threads 1 --reuse-cache --output output/runs/attack-path/bn_model_10scenarios.json
 
 # 2. 日常独立查路径（直接加载模型与事件，不重训、不读标准答案）
-python -m attack_path.infer --model output/attack-path-runs/bn_model_10scenarios.json --scenario 1_Web_Exploit_Ransomware --top-k 5
+python -m attack_path.infer --model output/runs/attack-path/bn_model_10scenarios.json --scenario 1_Web_Exploit_Ransomware --top-k 5
 
 # 3. 运行 10 场景第三阶段评测（可加 --load-model 直接评测已保存模型）
 python -m attack_path.run_phase3
@@ -72,4 +72,4 @@ python -m attack_path.run_phase3
 ## 5. 后续待推进事项
 
 1. **排序优化**：在 10 场景全量拟合评测中，`7_DB_Bruteforce_Datawipe` 的主路径排第 34 名，首条命中任一标注路径的候选排第 2 名。
-2. **未启动主线工作**：按需推进问题 24（与 `attack_graph/` 联动的增量复核反馈衔接）及问题 25 ～ 27（参考 `docs/研究点二实现问题清单与解决方案.md`）。
+2. **未启动主线工作**：按需推进问题 24（与 `attack_graph/` 联动的增量复核反馈衔接）及问题 25 ～ 27（参考 `docs/design/研究点二实现问题清单与解决方案.md`）。

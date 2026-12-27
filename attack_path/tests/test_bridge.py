@@ -18,12 +18,12 @@ class TestAttackGraphBridge(unittest.TestCase):
 
     def test_settings_resolves_to_attack_graph(self) -> None:
         cfg = _bridge.attack_graph_settings()
-        self.assertEqual(Path(cfg.__file__).resolve().parent, _bridge.ATTACK_GRAPH_DIR.resolve())
+        self.assertTrue(Path(cfg.__file__).resolve().is_relative_to(_bridge.ATTACK_GRAPH_DIR.resolve()))
 
     def test_can_import_attack_graph_internals(self) -> None:
         _bridge.ensure_attack_graph_on_path()
-        snapshot_mod = importlib.import_module("closure.snapshot")
-        tp_mod = importlib.import_module("core.stages.temporal_pruning")
+        snapshot_mod = importlib.import_module("causal.tsg_source")
+        tp_mod = importlib.import_module("causal.temporal")
         self.assertTrue(hasattr(snapshot_mod, "TSGSource"))
         self.assertTrue(hasattr(snapshot_mod, "open_tsg_source"))
         self.assertTrue(hasattr(tp_mod, "run_bidirectional"))

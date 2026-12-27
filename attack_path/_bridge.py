@@ -11,7 +11,7 @@ ATTACK_GRAPH_DIR = REPO_ROOT / "attack_graph"
 ATTACK_PATH_DIR = Path(__file__).resolve().parent
 BASELINE_DIR = REPO_ROOT / "output" / "attack-graph-baseline"
 PATH_BASELINE_DIR = REPO_ROOT / "output" / "attack-path-baseline"
-PATH_RUNS_DIR = REPO_ROOT / "output" / "attack-path-runs"
+PATH_RUNS_DIR = REPO_ROOT / "output" / "runs" / "attack-path"
 
 
 def ensure_attack_graph_on_path() -> Path:
@@ -27,17 +27,9 @@ def ensure_attack_graph_on_path() -> Path:
 
 
 def attack_graph_settings() -> Any:
-    """导入并返回 attack_graph.settings 模块（不与其它目录同名模块混淆）。"""
+    """导入并返回 attack_graph.config_loader 模块。"""
     ensure_attack_graph_on_path()
-    mod = sys.modules.get("settings")
-    if mod is not None:
-        mod_file = Path(getattr(mod, "__file__", "")).resolve()
-        if mod_file.parent != ATTACK_GRAPH_DIR.resolve():
-            del sys.modules["settings"]
-            mod = None
-    if mod is None:
-        mod = importlib.import_module("settings")
-    return mod
+    return importlib.import_module("config_loader")
 
 
 def available_scenarios() -> list[str]:
@@ -77,5 +69,5 @@ def baseline_events_path(scenario: str) -> Path:
 def events_path_for_report(report_path: str | Path) -> Path:
     """由任意研究点一报告路径推导同目录伴生事件明细路径。"""
     ensure_attack_graph_on_path()
-    reporting = importlib.import_module("core.reporting")
+    reporting = importlib.import_module("reporting")
     return reporting.default_events_path(report_path)
