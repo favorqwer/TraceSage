@@ -23,6 +23,3 @@ experiments/DEPIMPACT/.baseline-build/
 experiments/DEPCOMM/deps/
 .workbuddy-ai/
 
-# 历史规则库二进制产物
-attack_graph/config/rules-library/*.bitmaps.bin
-attack_graph/config/rules-library/*.coverage.json.gz
