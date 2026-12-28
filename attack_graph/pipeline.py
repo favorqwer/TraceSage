@@ -40,7 +40,7 @@ class InvestigationRunner:
     """端到端溯源图调查执行器（无全局状态，数据流全部显式流转）。"""
 
     def prepare(self, ctx: PipelineContext) -> PreparedArtifacts:
-        """执行阶段 1～3.5：初始化规则控制器、抽取因果闭包、静态初筛与前置良性快剪。"""
+        """执行准备流程：初始化规则控制器、抽取因果闭包、静态初筛与前置良性快剪。"""
         kb_path = Path(ctx.kb_path) if ctx.kb_path else cfg.rule_kb_path()
         controller = NeuroSymbolicRuleController(
             enabled=ctx.config.rules_enabled,

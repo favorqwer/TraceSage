@@ -1,5 +1,5 @@
 {
-  "_comment": "POI 调查输入定义：必填项为每个场景的 database 与 poi 规范。实体 key（file_id 或 network_id）必须与图数据库完全一致。",
+  "_comment": "POI 调查输入定义：必填项为每个场景的 database 与 poi 规范。实体 key（file_id 或 network_id）必须与图索引 output/parser-v2/<场景名>.tsg 中的实体完全一致。",
   "scenarios": {
     "1_Web_Exploit_Ransomware": {
       "database": "attack-1-web-exploit-ransomware-v2",

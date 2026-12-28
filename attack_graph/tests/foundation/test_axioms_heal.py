@@ -8,7 +8,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from causal.heal import heal_and_purify_causal_closure
-from causal.heal import run_causal_heal as run_s5_causal_heal
+from causal.heal import run_causal_heal
 
 
 class TestAxiomsAndCausalHeal(unittest.TestCase):
@@ -116,7 +116,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         )
 
     def test_xdg_cache_write_mutation_preserved(self):
-        """测试 XDG 缓存统一口径：主规则库过滤未污染只读缓存，阶段 5 保留已确认缓存写入载荷。"""
+        """测试 XDG 缓存统一口径：主规则库过滤未污染只读缓存，因果补全 保留已确认缓存写入载荷。"""
         from rule_engine.axioms import classify_universal_benign
         from rule_engine.semantics import extract_graph_semantics
 
@@ -163,7 +163,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertIsNone(classify_universal_benign(evil_cache_write, sem, set()))
         self.assertIsNone(classify_universal_benign(evil_cache_read, sem, set()))
 
-        purified, _ = run_s5_causal_heal(
+        purified, _ = run_causal_heal(
             llm_confirmed=[evil_cache_write, evil_cache_read],
             final_confirmed={},
             clean_unexcluded=[],
@@ -174,7 +174,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertIn("/home/user/.cache/evil.sh", purified_nodes)
 
     def test_stage5_instance_key_consistency_benign_guard_scope_and_f2p_rename(self):
-        """验证 5 元组实例键不重复覆盖 llm_all、良性防扩散守卫不回退阶段 4 已确认边、F2P rename 不污染写入集。"""
+        """验证 5 元组实例键不重复覆盖 llm_all、良性防扩散守卫不回退束判定 已确认边、F2P rename 不污染写入集。"""
         from causal.heal import collect_written_paths
 
         ck_llm = ("/bin/bash", "write", "/tmp/stage.sh", "Process:h:p1", "File:h:/tmp/stage.sh")
@@ -194,7 +194,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
             "src_identities": [["Process", "p1"]], "dst_identities": [["Process", "p2"]],
             "rels": ["p2p"], "candidate_key": ck_heal_benign,
         }
-        # 即便外部良性守卫把某条阶段 4 已确认边误判为良性，也不应回退阶段 4 确认边；仅阻断阶段 5 新补全
+        # 即便外部良性守卫把某条束判定 已确认边误判为良性，也不应回退束判定 确认边；仅阻断因果补全 新补全
         blocked_keys = []
 
         def _fake_block(edge: Dict[str, Any]) -> bool:
@@ -209,8 +209,8 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
             benign_block_fn=_fake_block,
         )
         self.assertIn(ck_llm, purified)
-        self.assertEqual(purified[ck_llm]["decision_source"], "llm_all", "5 元组已确认边不得被阶段 5 重复提拔覆盖来源")
-        self.assertNotIn(ck_heal_benign, purified, "阶段 5 新补全边应受良性防扩散守卫拦截")
+        self.assertEqual(purified[ck_llm]["decision_source"], "llm_all", "5 元组已确认边不得被因果补全 重复提拔覆盖来源")
+        self.assertNotIn(ck_heal_benign, purified, "因果补全 新补全边应受良性防扩散守卫拦截")
         self.assertEqual(blocked_keys, [ck_heal_benign])
 
         # File -> Process 的 rename 不得将进程路径记入 collect_written_paths
@@ -221,7 +221,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertEqual(written, {"/tmp/b"})
 
     def test_stage5_blocks_supervisor_and_motd_propagation_by_pid_exe_map(self):
-        """验证阶段 5 通过 pid->exe 映射准确阻断 PID 1 systemd 与 update-motd 级联扩散，但保留落盘非系统程序自启。"""
+        """验证因果补全 通过 pid->exe 映射准确阻断 PID 1 systemd 与 update-motd 级联扩散，但保留落盘非系统程序自启。"""
         # 场景：systemd PID 1 既启动了常规系统服务，又启动了图内新写入的 /usr/local/bin/evil-agent
         systemd_pid = "s4|host|1|100"
         runparts_pid = "s4|host|500|200"
@@ -273,7 +273,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertNotIn(("/usr/bin/run-parts", "execve", "/etc/update-motd.d/00-header"), purified)
 
     def test_stage5_raw_enforces_direction_and_temporal_order(self):
-        """验证阶段 5 RAW 公理严格要求 File->Process 且读结束时间不早于写开始时间，且排除包管理目录。"""
+        """验证因果补全 RAW 公理严格要求 File->Process 且读结束时间不早于写开始时间，且排除包管理目录。"""
         write_payload = {
             "src": "/usr/bin/curl", "syscall": "write", "dst": "/tmp/payload.sh",
             "src_label": "Process", "dst_label": "File", "rels": ["p2f"], "t0": 500, "t1": 505,
@@ -309,7 +309,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertNotIn(("/tmp/payload.sh", "open", "/dev/null"), purified)
 
     def test_stage5_pipe_respects_llm_none_and_blocks_helper_tools(self):
-        """验证阶段 5 管道回传公理不复活大模型已判 none 的边，也不自动提拔 date/uname 等格式化辅助小工具。"""
+        """验证因果补全 管道回传公理不复活大模型已判 none 的边，也不自动提拔 date/uname 等格式化辅助小工具。"""
         p_sh = "h|bash|100|1"
         p_date = "h|date|101|2"
         p_gzip = "h|gzip|102|3"
@@ -363,7 +363,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
         self.assertIn(("/usr/bin/gzip", "write", "pipe:[222]"), purified)
         self.assertNotIn(("/usr/bin/date", "write", "pipe:[111]"), purified)
 
-        # 情况 2：即使 gzip 若在阶段 4 被大模型明确判 none，阶段 5 也不得越权复活
+        # 情况 2：即使 gzip 若在束判定 被大模型明确判 none，因果补全 也不得越权复活
         purified2, _ = heal_and_purify_causal_closure(
             initial_confirmed=init_conf,
             clean_unexcluded=[sh_net, gzip_exec, gzip_pipe_write, sh_read_gzip],
@@ -520,8 +520,8 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
             excluded_edges=[dict(skipped_cross_w, verdict="skipped", prune_stage="s4_fanout_skip")],
             anchor_keys=set(),
         )
-        self.assertNotIn(("/usr/sbin/sshd", "write", "pipe:[10]"), purified, "同程序自管道不得被阶段 5 复活")
-        self.assertNotIn(("/usr/bin/curl", "write", "pipe:[30]"), purified, "扇出排除边不得被阶段 5 复活")
+        self.assertNotIn(("/usr/sbin/sshd", "write", "pipe:[10]"), purified, "同程序自管道不得被因果补全 复活")
+        self.assertNotIn(("/usr/bin/curl", "write", "pipe:[30]"), purified, "扇出排除边不得被因果补全 复活")
         self.assertIn(("/usr/bin/curl", "write", "pipe:[20]"), purified, "未排除的跨程序攻击管道应正常补全")
 
     def test_stage5_high_cardinality_preserves_cross_pipe_exfil_reader(self):
@@ -547,7 +547,7 @@ class TestAxiomsAndCausalHeal(unittest.TestCase):
             "src_label": "File", "dst_label": "Process", "rels": ["f2p"],
             "process_id": p_ssh, "member_processes": [p_ssh],
         }
-        purified, _ = run_s5_causal_heal(
+        purified, _ = run_causal_heal(
             llm_confirmed=tar_reads,
             final_confirmed={},
             clean_unexcluded=tar_reads + [tar_pipe_w, ssh_pipe_r],

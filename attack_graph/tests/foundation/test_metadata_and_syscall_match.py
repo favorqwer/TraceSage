@@ -15,12 +15,12 @@ for p in (str(REPO_ROOT), str(ATTACK_GRAPH_DIR)):
 from bundle_judge import prompt as rag_render  # noqa: E402
 from models import PipelineContext  # noqa: E402
 from reporting import build_events_export, save_events_export  # noqa: E402
-from causal import debris as s6_pruning  # noqa: E402
+from causal import debris  # noqa: E402
 from models import CandidatePool  # noqa: E402
 from attack_path.loader import load_scenario_events  # noqa: E402
 
 
-class Stage7MetadataAndSyscallMatchTest(unittest.TestCase):
+class MetadataAndSyscallMatchTest(unittest.TestCase):
     def test_build_events_export_separates_same_event_id_clone_and_execve_and_exports_metadata(self) -> None:
         raw_events = [
             {
@@ -227,7 +227,7 @@ class Stage7MetadataAndSyscallMatchTest(unittest.TestCase):
         self.assertEqual(rec["source"], "universal_axiom")
         self.assertEqual(rec["matched_members"], 1)
 
-    def test_s6_pruning_preserves_distinct_prune_stages(self) -> None:
+    def test_debris_preserves_distinct_prune_stages(self) -> None:
         anchor = {"src": "/bin/sh", "syscall": "unlink", "dst": "/srv/x", "class": "anchor", "decision_source": "anchor"}
         ctx = PipelineContext(scenario="s_test", out_path="")
         ctx.anchor_triples = [("/bin/sh", "unlink", "/srv/x")]
@@ -238,7 +238,7 @@ class Stage7MetadataAndSyscallMatchTest(unittest.TestCase):
         e_kept = {"src": "/usr/bin/a", "syscall": "write", "dst": "/tmp/keep", "verdict": "unknown"}
         pool = CandidatePool([anchor, e_llm_none, e_prefilter, e_demoted, e_unconf_probe, e_kept])
 
-        _, _, final_unex, final_excl = s6_pruning.run_post_pruning(
+        _, _, final_unex, final_excl = debris.run_post_pruning(
             ctx,
             purified_confirmed={("/bin/sh", "unlink", "/srv/x"): anchor},
             pool=pool,

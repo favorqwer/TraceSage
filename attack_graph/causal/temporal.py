@@ -130,10 +130,10 @@ def reachable(events: list[dict], alerts: set[str], *, blocked_nodes: set[str] |
     return visited
 
 
-def _load_events_from_stage1(
+def _load_events_from_memory(
     deps: Any, id_set: set[int]
 ) -> tuple[list[dict], set[str]] | None:
-    """优先直接复用阶段 1 保留在内存里的轻量 Event 列表或原始事件字典（零数据库查询）。"""
+    """优先直接复用因果图抽取阶段保留在内存里的轻量 Event 列表或原始事件字典（零数据库查询）。"""
     poi_rows = getattr(deps.record, "poi_rows", None) or []
     if not poi_rows:
         return None
@@ -222,7 +222,7 @@ def _load_events_from_stage1(
         if anchor_id not in event_ids_seen:
             return None
         anchors.add(anchor_id)
-    print(f"[时序剪枝] 复用阶段 1 内存原始事件 {len(events)} 条（零数据库查询）", flush=True)
+    print(f"[时序剪枝] 复用因果图抽取阶段内存原始事件 {len(events)} 条（零数据库查询）", flush=True)
     return events, anchors
 
 
@@ -234,11 +234,11 @@ def _load_events_and_anchors(
         raise RuntimeError("时序剪枝缺少告警关系标识")
     ids = {int(row["event_id"]) for row in poi_rows}
     ids.update(int(eid) for edges in (confirmed, pending) for edge in edges for eid in edge.get("event_ids", ()))
-    stage1_loaded = _load_events_from_stage1(deps, ids)
-    if stage1_loaded is not None:
-        return stage1_loaded
+    memory_loaded = _load_events_from_memory(deps, ids)
+    if memory_loaded is not None:
+        return memory_loaded
     raise RuntimeError(
-        "时序剪枝要求阶段 1 内存原始事件（deps.record.closure_events 或 deps.record.raw_events）齐全；"
+        "时序剪枝要求因果图抽取阶段保留的内存原始事件（deps.record.closure_events 或 deps.record.raw_events）齐全；"
         "主线已彻底移除 Neo4j 数据库回退路径"
     )
 

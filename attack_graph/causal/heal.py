@@ -4,7 +4,7 @@
 - 进程树派生传播 (execve / clone)：基于进程 ID->程序路径映射过滤系统监督/登录横幅/包管理维护源
 - 临时空间载荷与配置文件落地 (/tmp, /var/tmp, /dev/shm)
 - 写后读 (RAW) 污染装载闭环：强制方向 (File->Process) 与物理时序 (t_read_end >= t_write_start)
-- 匿名管道双端对齐闭合：严格尊重阶段 4 大模型排除结论，阻断无害工具管道扩散
+- 匿名管道双端对齐闭合：严格尊重大模型束判定排除结论，阻断无害工具管道扩散
 - 被动动态加载与悬空管道纯化：仅核验 File 端污染，豁免 ldconfig 例行缓存重建
 """
 from __future__ import annotations
@@ -60,7 +60,7 @@ _RAW_EXCLUDED_DIR_PREFIXES = (
     "/usr/lib/", "/lib/", "/lib64/",
 )
 
-# 高危落盘路径前缀/关键字（用于允许被阶段 5 从候选池精准补齐 RAW 读取）
+# 高危落盘路径前缀/关键字（用于允许被因果补全从候选池精准补齐 RAW 读取）
 _HIGH_RISK_RAW_MARKERS = (
     "/tmp/", "/var/tmp/", "/dev/shm/", "/srv/", "/var/www/", "/opt/",
     "/home/", "/root/", "/etc/systemd/system/", "/etc/cron", "/var/spool/cron",
@@ -788,7 +788,7 @@ def run_causal_heal(
     initial_confirmed: dict[tuple[Any, ...], dict[str, Any]] = {
         edge_key(e): e for e in final_confirmed.values()
     }
-    unpromoted_llm: list[dict[str, Any]] = []
+    demoted_edges: list[dict[str, Any]] = []
 
     for edges in bundle_groups.values():
         distinct_objs = len({e.get("dst") for e in edges} | {e.get("src") for e in edges})
@@ -808,7 +808,7 @@ def run_causal_heal(
                 rec["decision_source"] = "s5_demoted"
                 rec["prune_stage"] = "s5_demoted"
                 rec["reason"] = "通用因果验证：无物理数据载荷的只读元数据探测系统调用，降噪排除"
-                unpromoted_llm.append(rec)
+                demoted_edges.append(rec)
                 continue
 
             # 准则 2：高基数大聚合束突变检验（大束非全同态准入）
@@ -820,7 +820,7 @@ def run_causal_heal(
                     rec["decision_source"] = "s5_demoted"
                     rec["prune_stage"] = "s5_demoted"
                     rec["reason"] = "通用因果验证：高基数聚合束成员缺乏下游物理状态突变，降噪排除"
-                    unpromoted_llm.append(rec)
+                    demoted_edges.append(rec)
                     continue
 
             initial_confirmed[k] = e
@@ -839,6 +839,6 @@ def run_causal_heal(
     final_confirmed_map: dict[tuple[Any, ...], dict[str, Any]] = {
         edge_key(e): e for e in purified_confirmed.values()
     }
-    all_unpromoted = list(unpromoted_ambiguous) + unpromoted_llm
+    all_unpromoted = list(unpromoted_ambiguous) + demoted_edges
 
     return final_confirmed_map, all_unpromoted

@@ -1,4 +1,4 @@
-"""静态只读初筛与后置结构碎片过滤（整合原阶段 2 与阶段 6 剪枝逻辑）。"""
+"""静态只读初筛与后置结构碎片过滤（统一前置约简与后置碎片清理）。"""
 from __future__ import annotations
 
 from collections import defaultdict

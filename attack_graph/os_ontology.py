@@ -138,7 +138,7 @@ SHELL_BINS: frozenset[str] = frozenset({
     "php", "php-fpm", "node", "lua", "awk",
 })
 
-# 阶段 5 进程树 2 跳级联扩张允许的交互/脚本/提权解释器（由 SHELL_BINS 派生）
+# 因果补全进程树 2 跳级联扩张允许的交互/脚本/提权解释器（由 SHELL_BINS 派生）
 CASCADE_SHELL_BINS: frozenset[str] = (
     SHELL_BINS - frozenset({"python2.7", "csh", "lua", "awk"})
 ) | frozenset({"sudo", "su", "nohup", "setsid"})
@@ -162,7 +162,7 @@ OS_INFRA_DAEMONS: frozenset[str] = frozenset({
     "unattended-upgrade", "update-alternatives", "dpkg-query", "dpkg-maintscript-helper",
 })
 
-# 阶段 5 因果级联中禁止作为扩散源的系统监督、登录横幅与包管理维护程序（由 OS_INFRA_DAEMONS 派生）
+# 因果补全级联中禁止作为扩散源的系统监督、登录横幅与包管理维护程序（由 OS_INFRA_DAEMONS 派生）
 NON_PROPAGATING_BINS: frozenset[str] = OS_INFRA_DAEMONS | frozenset({
     "systemd", "init", "systemd-tmpfiles", "snap", "desktop-launch",
     "run-parts", "lesspipe", "update-motd-fsck-at-reboot",

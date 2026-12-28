@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from causal.traversal import Event  # noqa: E402
-from causal import temporal as temporal_pruning  # noqa: E402
+from causal import temporal  # noqa: E402
 from models import edge_key  # noqa: E402
 
 
@@ -29,7 +29,7 @@ class TemporalPruningInMemoryContractTests(unittest.TestCase):
             for order in permutations("abc"):
                 with self.subTest(times=times, order=order):
                     spawn = {"root": [{"dst": p} for p in order]}
-                    actual = temporal_pruning._propagate_compromised_procs(
+                    actual = temporal._propagate_compromised_procs(
                         {"root"}, set(), set(), spawn, {}, writers, readers,
                     )
                     self.assertEqual(actual, expected)
@@ -43,20 +43,20 @@ class TemporalPruningInMemoryContractTests(unittest.TestCase):
             (set(), {"f"}, {"p"}),
         ]:
             with self.subTest(supervisors=supervisors, hubs=hubs):
-                actual = temporal_pruning._propagate_compromised_procs(
+                actual = temporal._propagate_compromised_procs(
                     {"p"}, supervisors, hubs, {}, {}, writers, readers,
                 )
                 self.assertEqual(actual, expected)
 
-    def test_requires_stage1_in_memory_events_without_neo4j_fallback(self) -> None:
+    def test_requires_in_memory_events_without_neo4j_fallback(self) -> None:
         deps = SimpleNamespace(record=SimpleNamespace(
             database="db-unit-v2", scenario="unit", run_id="r0",
             poi_rows=[{"event_id": 10, "rel": "p2f", "action": "write"}],
         ))
         with self.assertRaises(RuntimeError):
-            temporal_pruning.run_bidirectional(deps, {}, [])
+            temporal.run_bidirectional(deps, {}, [])
 
-    def test_loads_stage1_closure_events_directly(self) -> None:
+    def test_loads_memory_closure_events_directly(self) -> None:
         ev1 = Event(
             event_id=10, rel="p2f", syscall="write", bytes=12, start=100, end=101,
             pid="p1", owner="/bin/sh", other="/tmp/out", other_label="File",
@@ -86,7 +86,7 @@ class TemporalPruningInMemoryContractTests(unittest.TestCase):
             closure_events=[ev1, ev2, ev3],
         ))
         with redirect_stdout(io.StringIO()):
-            kept_conf, kept_unex, removed, stats = temporal_pruning.run_bidirectional(
+            kept_conf, kept_unex, removed, stats = temporal.run_bidirectional(
                 deps, {edge_key(anchor): anchor}, pending
             )
         self.assertEqual(len(kept_conf), 1)

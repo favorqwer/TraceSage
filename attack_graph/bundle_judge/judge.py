@@ -122,7 +122,7 @@ def run_batches(deps: Any, items: list[dict[str, Any]], batches: list[list[dict[
                 trace_sink: Callable[[dict[str, Any]], None] | None = None,
                 trace_raw: bool | None = None,
                 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """将当级的批次切片并发投递模型，执行双向后置规则核验并汇聚统计。"""
+    """将当级的批次切片并发投递模型，执行全层级整组复核并汇聚统计。"""
     verdicts: dict[str, dict[str, Any]] = {}
     out = {"calls": 0, "chars_max": 0, "invalid": 0, "missing": 0, "failed_batches": 0}
     if not batches:
@@ -692,7 +692,7 @@ def run_decision(
     tf: Any,
     deps: Any,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """执行阶段 4 束级大模型仲裁并落盘 .trace.jsonl 轨迹记录。"""
+    """执行束级大模型仲裁并落盘 .trace.jsonl 轨迹记录。"""
     trace_path = Path(ctx.out_path).with_suffix(".trace.jsonl")
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     trace_path.touch(exist_ok=False)

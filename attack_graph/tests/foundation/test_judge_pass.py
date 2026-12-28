@@ -27,7 +27,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from config_support import temp_config  # noqa: E402
 from causal.builder import Deps  # noqa: E402
-import config_loader as settings  # noqa: E402
+import config_loader as cfg  # noqa: E402
 from bundle_judge.client import LlmBudget  # noqa: E402
 from models import Investigation  # noqa: E402
 from bundle_judge import judge as l2  # noqa: E402
@@ -148,7 +148,7 @@ def run_once(config: dict | None = None, drop_ids: bool = False, drop_all: bool 
         state = l2.BundleState(anchor=l2.anchor_facts(inv.poi_rows), program_of=program_of)
         judging_mod._judge_pass(
             deps, set(inv.edges), keyer=keyer, state=state, inv=inv, stats=stats,
-            detail=detail, pass_no=1, cap_calls=settings.bundle_cap_calls())
+            detail=detail, pass_no=1, cap_calls=cfg.bundle_cap_calls())
     # 没轮到判定的束一律保留（与导航器主流程一致：失败即展开）
     for key in inv.edges:
         if key not in inv.origin:
