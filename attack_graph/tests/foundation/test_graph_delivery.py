@@ -1,8 +1,9 @@
-"""确认、初筛、阶段 6 与纯内存时序剪枝都通过正式报告入口交付。"""
+"""确认、初筛、碎片过滤与纯内存时序剪枝都通过正式报告入口交付。"""
 from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -10,10 +11,15 @@ from unittest.mock import patch
 
 from causal.heal import collect_written_paths, is_passive_kernel_runtime_edge
 from models import PipelineContext
-from causal import debris as s6_pruning, temporal as temporal_pruning
+from causal import debris as debris_mod, temporal
 import reporting as s7_reporting
 from models import edge_key, labels_of, normalize_rel
 from models import CandidatePool
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import main as ag_main  # noqa: E402
+import score_report_product as scorer_mod  # noqa: E402
 
 
 def _raw_ev(
@@ -79,7 +85,7 @@ class TestGraphDelivery(unittest.TestCase):
             database="unit-v2", scenario="unit", run_id="unit",
         ))
         with redirect_stdout(io.StringIO()):
-            _kept_conf, kept, removed, stats = temporal_pruning.run_bidirectional(deps, confirmed_map, pending)
+            _kept_conf, kept, removed, stats = temporal.run_bidirectional(deps, confirmed_map, pending)
         self.assertEqual([e["event_ids"] for e in kept], [[2], [5]])
         self.assertEqual([e["event_ids"] for e in removed], [[3], [8]])
         self.assertEqual(kept[0]["process_guard_evidence"][2][1:], [1, 9])
@@ -100,7 +106,7 @@ class TestGraphDelivery(unittest.TestCase):
             database="unit-v2", scenario="unit", run_id="unit",
         ))
         with redirect_stdout(io.StringIO()):
-            _kept_conf, kept, removed, stats = temporal_pruning.run_bidirectional(deps, {}, pending)
+            _kept_conf, kept, removed, stats = temporal.run_bidirectional(deps, {}, pending)
         self.assertEqual([e["event_ids"] for e in kept], [[1], [3], [5]])
         self.assertEqual([e["event_ids"] for e in removed], [[2]])
         self.assertEqual(removed[0]["origin"], "excluded")
@@ -122,7 +128,7 @@ class TestGraphDelivery(unittest.TestCase):
             ctx.anchor_triples = [alert_key]
             ctx.anchor_keys = {alert_key}
             pool = CandidatePool([alert, predecessor, rejected, upstream])
-            confirmed, debris, pending, excluded = s6_pruning.run_post_pruning(
+            confirmed, debris, pending, excluded = debris_mod.run_post_pruning(
                 ctx, {alert_key: alert}, pool, [], [],
                 [dict(predecessor, verdict="skipped", reason="待复核")],
                 [dict(rejected, origin="excluded", verdict="none", reason="模型判无关")],
@@ -140,15 +146,17 @@ class TestGraphDelivery(unittest.TestCase):
                                       "must_hits", "gt_edges", "rule_hits", "rules_total",
                                       "rule_misses", "correct_edges"), 0)
 
-            with (patch.object(s7_reporting.scorer, "evaluate", side_effect=score) as scorer,
+            with redirect_stdout(io.StringIO()):
+                summary = s7_reporting.run_reporting(ctx, confirmed, pending, excluded, [], [], [], debris, {})
+            with (patch.object(scorer_mod, "evaluate", side_effect=score) as scorer,
                   redirect_stdout(io.StringIO())):
-                result = s7_reporting.run_reporting(ctx, confirmed, pending, excluded, [], [], [], debris, {})
+                result = ag_main._score_report(ctx, summary)
             scorer.assert_called_once()
         self.assertEqual(result["retained_edges"], 3)
         self.assertEqual(result["confirmed_edges"], 1)
 
     def test_stage6_keeps_business_file_mmap_while_filtering_shlib_mmap(self):
-        """验证阶段 6 不再无条件删除业务文件的 mmap（如 Apache 读取 joomla.xml），同时继续排除被动共享库 mmap。"""
+        """验证碎片过滤 不再无条件删除业务文件的 mmap（如 Apache 读取 joomla.xml），同时继续排除被动共享库 mmap。"""
         alert = {"src": "/usr/sbin/apache2", "syscall": "write", "dst": "/tmp/out",
                  "src_label": "Process", "dst_label": "File",
                  "rels": ["p2f"], "origin": "confirmed", "class": "anchor", "event_ids": [1]}
@@ -161,7 +169,7 @@ class TestGraphDelivery(unittest.TestCase):
         ctx.anchor_triples = [ak]
         ctx.anchor_keys = {ak}
         pool = CandidatePool([alert, web_mmap, shlib_mmap])
-        _conf, _debris, pending, excluded = s6_pruning.run_post_pruning(
+        _conf, _debris, pending, excluded = debris_mod.run_post_pruning(
             ctx, {ak: alert}, pool, [], [],
             [dict(web_mmap, verdict="skipped"), dict(shlib_mmap, verdict="skipped")],
             [],
@@ -230,7 +238,7 @@ class TestGraphDelivery(unittest.TestCase):
             raw_events=events,
         ))
         with redirect_stdout(io.StringIO()):
-            kept_conf, kept_unex, removed, _ = temporal_pruning.run_bidirectional(deps, confirmed_map, pending)
+            kept_conf, kept_unex, removed, _ = temporal.run_bidirectional(deps, confirmed_map, pending)
 
         kept_eids = {e["event_ids"][0] for e in kept_conf.values()} | {e["event_ids"][0] for e in kept_unex}
         self.assertIn(1, kept_eids)
@@ -265,7 +273,7 @@ class TestGraphDelivery(unittest.TestCase):
             raw_events=events,
         ))
         with redirect_stdout(io.StringIO()):
-            kept_conf, kept_unex, removed, _ = temporal_pruning.run_bidirectional(deps, confirmed_map, pending)
+            kept_conf, kept_unex, removed, _ = temporal.run_bidirectional(deps, confirmed_map, pending)
 
         kept_eids = {e["event_ids"][0] for e in kept_conf.values()} | {e["event_ids"][0] for e in kept_unex}
         self.assertIn(1, kept_eids)
@@ -274,7 +282,7 @@ class TestGraphDelivery(unittest.TestCase):
         self.assertNotIn(5, kept_eids)
 
     def test_run_bidirectional_preserves_pending_persistence_symlink(self):
-        """验证阶段 6.5 对待复核的持久化目录修改边（如 systemd symlink /etc/systemd/system/...）同步实施保护。"""
+        """验证时序剪枝 对待复核的持久化目录修改边（如 systemd symlink /etc/systemd/system/...）同步实施保护。"""
         events = [
             _raw_ev(1, "p2f", "agent_proc", "out_file", "write", 20),
             _raw_ev(2, "p2f", "systemd_proc", "timer_link", "symlink", 10, syscall="symlink"),
@@ -294,7 +302,7 @@ class TestGraphDelivery(unittest.TestCase):
             raw_events=events,
         ))
         with redirect_stdout(io.StringIO()):
-            _kept_conf, kept_unex, removed, _ = temporal_pruning.run_bidirectional(
+            _kept_conf, kept_unex, removed, _ = temporal.run_bidirectional(
                 deps, {edge_key(anchor): anchor}, [pending_persist]
             )
         self.assertEqual([e["event_ids"] for e in kept_unex], [[2]])

@@ -32,9 +32,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "attack_graph"))
 import score_graph_product as eg  # noqa: E402
 import rules_match as rm  # noqa: E402
-from triplet_report import record_attributes  # noqa: E402
+from report_merge import record_attributes  # noqa: E402
 
 
 def report_syscall(edge):

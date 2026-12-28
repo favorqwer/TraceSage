@@ -6,6 +6,7 @@ import json
 from math import ceil
 from pathlib import Path
 import sys
+import time
 from uuid import uuid4
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -35,6 +36,44 @@ def _configure_pipeline(*, no_rules: bool = False, kb_mode: str = "full") -> Pip
         rules_enabled=not no_rules,
         kb_mode=kb_mode,
     )
+
+
+def _score_report(ctx: PipelineContext, summary: dict) -> dict:
+    """命令行入口显式触发官方三元组评分（评测工具只在入口层调用）。"""
+    tools_dir = REPO_ROOT / "tools"
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    import score_report_product as scorer  # noqa: E402
+    gt_path = str(cfg.REPO_ROOT / f"groundtruth/sysdig/subgraph/{ctx.scenario}.groundtruth.json")
+    try:
+        ev = scorer.evaluate(ctx.out_path, gt_path, scenario=ctx.scenario)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"未找到 Sysdig 子图标注 {gt_path}；如运行 DARPA 等外部数据集，"
+            f"请传入 --external-event-scoring 后使用 tools/score_report_product.py 配合对应数据集 GT 评分"
+        ) from exc
+    elapsed = float(summary.get("elapsed") or 0.0)
+    print(
+        f"[{time.strftime('%H:%M:%S')}] <<< 完成场景: {ctx.scenario} | "
+        f"召回: {ev['recall'] * 100:.1f}% ({ev['steps_hit']}/{ev['steps_total']}) | "
+        f"查准: {ev['precision'] * 100:.1f}% ({ev['correct_edges']}/{ev['reported_triples']}) | "
+        f"保留边数: {summary.get('retained_edges')}，其中确认 {summary.get('confirmed_edges')} | "
+        f"耗时: {elapsed:.1f}s | LLM调用: {summary.get('llm_calls')}次"
+    )
+    return {
+        **summary,
+        "scoring_protocol": scorer.rm.SCORING_PROTOCOL,
+        "recall": ev["recall"],
+        "steps_hit": ev["steps_hit"],
+        "steps_total": ev["steps_total"],
+        "must_hit": ev["must_hits"],
+        "must_total": ev["gt_edges"],
+        "rules_hit": ev["rule_hits"],
+        "rules_total": ev["rules_total"],
+        "precision": ev["precision"],
+        "correct_edges": ev["correct_edges"],
+        "reported_triples": ev["reported_triples"],
+    }
 
 
 def run_scenario(
@@ -85,7 +124,10 @@ def run_scenario(
             score_triplets=score_triplets,
         )
         ctx.budget.request_limit = request_limit
-        return InvestigationRunner().run(ctx)
+        result = InvestigationRunner().run(ctx)
+        if ctx.score_triplets:
+            result = _score_report(ctx, result)
+        return result
     finally:
         if scenarios_file:
             cfg.use_scenarios_file(prev_scenarios)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """递进消融基线（Base：单边直判，无多级束聚合、无双向规则引擎）：
-复用同一 .tsg 阶段 1-2 候选边与阶段 5-7 后处理，跳过三级束聚合与规则模块，
+复用同一 .tsg 的因果图抽取候选边与因果补全、碎片过滤后处理，跳过三级束聚合与规则模块，
 按固定条数将候选边直接分批交给同一大模型逐条判定。
 """
 from __future__ import annotations
@@ -363,7 +363,8 @@ def run_one_scenario(
                 e_copy["reason"] = "无聚合直判判定与攻击无关"
                 excluded_edges.append(e_copy)
 
-    ev = InvestigationRunner.finish(ctx, prep, llm_confirmed, excluded_edges, remaining_ambiguous)
+    summary = InvestigationRunner.finish(ctx, prep, llm_confirmed, excluded_edges, remaining_ambiguous)
+    ev = scorer.evaluate(str(report_path), str(gt_path), scenario=scenario)
     return {
         "scenario": scenario,
         "report_path": str(report_path),
@@ -378,11 +379,11 @@ def run_one_scenario(
         "llm_tokens_in": int(ctx.budget.tokens_in),
         "llm_tokens_out": int(ctx.budget.tokens_out),
         "llm_tokens_total": int(ctx.budget.tokens_total),
-        "elapsed_seconds": round(float(ev["elapsed"]), 3),
-        "confirmed_count": int(ev["confirmed_edges"]),
-        "unexcluded_count": int(ev["unexcluded_count"]),
-        "retained_count": int(ev["retained_edges"]),
-        "excluded_count": int(ev["excluded_count"]),
+        "elapsed_seconds": round(float(summary["elapsed"]), 3),
+        "confirmed_count": int(summary["confirmed_edges"]),
+        "unexcluded_count": int(summary["unexcluded_count"]),
+        "retained_count": int(summary["retained_edges"]),
+        "excluded_count": int(summary["excluded_count"]),
         "variant": "ablation_wo_bundling",
     }
 
@@ -437,7 +438,7 @@ def main() -> int:
     parser.add_argument("--concurrency", type=int, default=None, help="并发请求数（默认读取 navigator.toml）")
     parser.add_argument("--skip-existing", action="store_true", help="跳过已有 report.json 的场景并纳入汇总")
     parser.add_argument("--request-limit", type=int, default=None, help="可选单场景模型请求上限（默认不限）")
-    parser.add_argument("--preflight", action="store_true", help="零 LLM 调用预检：统计每个场景经阶段 1-2 后的真实候选边数与批次数")
+    parser.add_argument("--preflight", action="store_true", help="零 LLM 调用预检：统计每个场景经因果图抽取后的真实候选边数与批次数")
     args = parser.parse_args()
 
     all_scenarios = load_all_scenarios()

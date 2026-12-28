@@ -1,6 +1,10 @@
-"""Collapse report rows without losing the event references and rule evidence."""
+"""报告边折叠与事件计数刷新公共逻辑（报告生成与评测工具共用单一真源）。"""
+from __future__ import annotations
+
 from collections import Counter
 from collections.abc import Iterable
+
+SCORING_PROTOCOL = "triplet-v1"
 
 
 def record_attributes(edge: dict) -> dict:

@@ -92,7 +92,8 @@ def score_scenario(name: str, report: Path, metrics_path: Path, rescore: bool) -
     graph = tsg_dir(ROOT) / f"{name}.tsg"
     companion = report.with_suffix(".events.json.gz")
     paths = [report, gt, SCORE_TOOL, *(ROOT / "tools" / filename for filename in
-             ("score_graph_product.py", "rules_match.py", "triplet_report.py")),
+             ("score_graph_product.py", "rules_match.py")),
+             ROOT / "attack_graph" / "report_merge.py",
              ROOT / "parser/data/verbs.toml", graph, companion]
     identity = {}
     for path in paths:

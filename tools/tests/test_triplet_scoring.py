@@ -7,10 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "attack_graph"))
 import rules_match as rm
 import score_graph_product as engine
 import score_report_product as reports
-from triplet_report import merge_report_edges, refresh_event_totals
+from report_merge import merge_report_edges, refresh_event_totals
 
 
 class TripletScoringTest(unittest.TestCase):

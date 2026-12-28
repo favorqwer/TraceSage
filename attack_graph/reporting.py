@@ -22,6 +22,7 @@ from models import (
 )
 from bundle_judge.client import TraceReplay
 from causal.builder import event_to_raw_dict
+from report_merge import SCORING_PROTOCOL, merge_report_edges, refresh_event_totals
 
 EVENTS_EXPORT_FORMAT_VERSION = 1
 
@@ -303,7 +304,7 @@ def build_events_export(
 
     if missing_refs:
         raise RuntimeError(
-            f"阶段 7 事件明细导出阻断：{len(missing_refs)} 条保留边事件编号在阶段 1 原始事件中未命中，样例：{missing_refs[:10]}"
+            f"事件明细导出阻断：{len(missing_refs)} 条保留边事件编号在因果图抽取保留的原始事件中未命中，样例：{missing_refs[:10]}"
         )
 
     events = sorted(
@@ -367,13 +368,6 @@ def save_events_export(payload: dict[str, Any], out_path: str | Path, *, overwri
     return p
 
 
-_TOOLS_DIR = cfg.REPO_ROOT / "tools"
-if str(_TOOLS_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOLS_DIR))
-import score_report_product as scorer  # noqa: E402
-from triplet_report import merge_report_edges, refresh_event_totals  # noqa: E402
-
-
 def _export_companion_events(
     ctx: PipelineContext,
     deps: Any,
@@ -381,7 +375,7 @@ def _export_companion_events(
     confirmed_edges_list: list[dict[str, Any]],
     unexcluded_edges_list: list[dict[str, Any]],
 ) -> tuple[str | None, int | None]:
-    """按保留边筛选阶段 1 原始事件并落盘伴生 `*.events.json.gz` 文件。"""
+    """按保留边筛选因果图抽取保留的原始事件并落盘伴生 `*.events.json.gz` 文件。"""
     rec_obj = getattr(deps, "record", None)
     closure_events = getattr(rec_obj, "closure_events", None)
     raw_events = getattr(rec_obj, "raw_events", None)
@@ -441,7 +435,7 @@ def run_reporting(
     temporal_stats: dict[str, Any] | None = None,
     deps: Any = None,
 ) -> dict[str, Any]:
-    """汇总输出聚合报告、伴生单事件明细并按需执行官方三元组评分。"""
+    """汇总输出聚合报告与伴生单事件明细。"""
     outcome = RouteOutcome(
         confirmed=final_confirmed_map,
         unexcluded=final_unexcluded,
@@ -490,7 +484,7 @@ def run_reporting(
     unexcluded_edges_list = list(report["unexcluded"])
     report["edges"] = merge_report_edges(confirmed_edges_list + unexcluded_edges_list)
     if ctx.score_triplets:
-        report["scoring_protocol"] = scorer.rm.SCORING_PROTOCOL
+        report["scoring_protocol"] = SCORING_PROTOCOL
     report["stats"].update({
         "retained_count": len(report["edges"]),
         "llm_request_attempts": ctx.budget.request_attempts,
@@ -543,38 +537,4 @@ def run_reporting(
         "report_file": ctx.out_path,
         **({"events_file": events_file, "retained_events": events_count} if events_file is not None else {}),
     }
-    if not ctx.score_triplets:
-        return summary
-
-    gt_path = str(cfg.REPO_ROOT / f"groundtruth/sysdig/subgraph/{ctx.scenario}.groundtruth.json")
-    try:
-        ev = scorer.evaluate(ctx.out_path, gt_path, scenario=ctx.scenario)
-    except FileNotFoundError as exc:
-        raise FileNotFoundError(
-            f"未找到 Sysdig 子图标注 {gt_path}；如运行 DARPA 等外部数据集，"
-            f"请传入 --external-event-scoring 后使用 tools/score_report_product.py 配合对应数据集 GT 评分"
-        ) from exc
-
-    recall_pct = ev["recall"] * 100
-    precision_pct = ev["precision"] * 100
-    print(
-        f"[{time.strftime('%H:%M:%S')}] <<< 完成场景: {ctx.scenario} | "
-        f"召回: {recall_pct:.1f}% ({ev['steps_hit']}/{ev['steps_total']}) | "
-        f"查准: {precision_pct:.1f}% ({ev['correct_edges']}/{ev['reported_triples']}) | "
-        f"保留边数: {report['stats']['retained_count']}，其中确认 {len(final_confirmed_map)} | 耗时: {elapsed:.1f}s | "
-        f"LLM调用: {ctx.budget.calls}次"
-    )
-    return {
-        **summary,
-        "scoring_protocol": scorer.rm.SCORING_PROTOCOL,
-        "recall": ev["recall"],
-        "steps_hit": ev["steps_hit"],
-        "steps_total": ev["steps_total"],
-        "must_hit": ev["must_hits"],
-        "must_total": ev["gt_edges"],
-        "rules_hit": ev["rule_hits"],
-        "rules_total": ev["rules_total"],
-        "precision": ev["precision"],
-        "correct_edges": ev["correct_edges"],
-        "reported_triples": ev["reported_triples"],
-    }
+    return summary

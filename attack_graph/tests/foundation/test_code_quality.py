@@ -6,7 +6,8 @@
 3. 统一 Python 3.12 现代类型注解（无 Dict[/List[/Tuple[/Set[/FrozenSet[/Optional[ 混用）；
 4. 公开函数全部具备返回类型标注；
 5. 单函数长度 <= 150 行、圈复杂度 <= 80；
-6. 代码行宽 <= 120 字符（不含纯注释与文档字符串行）。
+6. 代码行宽 <= 120 字符（不含纯注释与文档字符串行）；
+7. 主线生产模块不得导入评测工具目录（命令行入口显式评分除外）。
 """
 from __future__ import annotations
 
@@ -19,16 +20,18 @@ AG_DIR = Path(__file__).resolve().parents[2]
 _ALLOWED_CROSS_DEPS: dict[str, set[str]] = {
     "config_loader": set(),
     "os_ontology": set(),
+    "report_merge": set(),
     "models": {"config_loader", "os_ontology"},
     "causal": {"config_loader", "os_ontology", "models"},
     "rule_engine": {"config_loader", "os_ontology", "models"},
     "bundle_judge": {"config_loader", "os_ontology", "models"},
-    "reporting": {"config_loader", "os_ontology", "models", "causal", "bundle_judge"},
+    "reporting": {"config_loader", "os_ontology", "models", "causal", "bundle_judge", "report_merge"},
     "pipeline": {"config_loader", "os_ontology", "models", "causal", "rule_engine", "bundle_judge", "reporting"},
     "main": {"config_loader", "os_ontology", "models", "causal", "rule_engine", "bundle_judge", "reporting", "pipeline"},
 }
 
 _LEGACY_TYPING_TOKENS = ("Dict[", "List[", "Tuple[", "Set[", "FrozenSet[", "Optional[")
+_TOOLS_DIR = AG_DIR.parent / "tools"
 
 
 def _prod_files() -> list[Path]:
@@ -77,6 +80,26 @@ class AttackGraphCodeQualityTests(unittest.TestCase):
                     target = node.module.split(".")[0]
                     if target in known_layers and target not in allowed:
                         violations.append(f"{rel}:L{node.lineno} imports forbidden layer {target}")
+        self.assertEqual(violations, [], "\n".join(violations))
+
+    def test_no_production_imports_of_tools(self) -> None:
+        """主线生产代码不得导入评测工具目录（命令行入口显式评分除外）。"""
+        tools_modules = {p.stem for p in _TOOLS_DIR.glob("*.py")}
+        violations: list[str] = []
+        for p in _prod_files():
+            rel = p.relative_to(AG_DIR)
+            if rel == Path("main.py"):
+                continue
+            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(rel))
+            for node in ast.walk(tree):
+                names: list[str] = []
+                if isinstance(node, ast.Import):
+                    names = [alias.name.split(".")[0] for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                    names = [node.module.split(".")[0]]
+                for name in names:
+                    if name in tools_modules:
+                        violations.append(f"{rel}:L{node.lineno} imports tools module {name}")
         self.assertEqual(violations, [], "\n".join(violations))
 
     def test_no_unused_imports_in_production_modules(self) -> None:

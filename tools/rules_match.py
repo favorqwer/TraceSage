@@ -66,11 +66,11 @@ from provenance.core.syscalls import (  # noqa: E402
     CREATE_ALWAYS, OPEN_FAMILY, canonical_syscall,
 )
 from models import path_part  # noqa: E402
+from report_merge import SCORING_PROTOCOL  # noqa: E402
 
 SCENARIOS = ROOT / "attack_graph" / "config" / "scenarios.json"
 
 _LABEL_TO_KIND = {"Process": "process", "File": "file", "Network": "network"}
-SCORING_PROTOCOL = "triplet-v1"
 
 # 图上的动作名 -> 该动作可能落在哪些 syscall 上（家族基本名）。
 #

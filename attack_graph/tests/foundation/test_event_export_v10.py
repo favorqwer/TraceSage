@@ -1,4 +1,4 @@
-"""验证索引格式 v10、阶段 6.5 零查库内存复用与阶段 7 双层伴生导出。"""
+"""验证索引格式 v10、时序剪枝零查库内存复用与事件导出双层伴生导出。"""
 from __future__ import annotations
 
 from contextlib import redirect_stdout
@@ -10,7 +10,6 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -19,7 +18,7 @@ from causal.tsg_source import TSGSource  # noqa: E402
 from models import PipelineContext  # noqa: E402
 from reporting import build_events_export, default_events_path  # noqa: E402
 import reporting as s7_reporting
-from causal import temporal as temporal_pruning  # noqa: E402
+from causal import temporal  # noqa: E402
 from models import edge_key  # noqa: E402
 
 if str(cfg.REPO_ROOT) not in sys.path:
@@ -84,7 +83,7 @@ class EventExportV10Tests(unittest.TestCase):
             finally:
                 reader.close()
 
-    def test_temporal_pruning_reuses_stage1_raw_events_without_db_query(self) -> None:
+    def test_temporal_pruning_reuses_in_memory_raw_events_without_db_query(self) -> None:
         raw_events = [
             {
                 "id": "ProcessToFile:1:write", "event_id": 1, "rel": "p2f", "rel_full": "ProcessToFile",
@@ -124,7 +123,7 @@ class EventExportV10Tests(unittest.TestCase):
             raw_events=raw_events,
         ))
         with redirect_stdout(io.StringIO()):
-            kept_conf, kept_unex, removed, _ = temporal_pruning.run_bidirectional(deps, confirmed, pending)
+            kept_conf, kept_unex, removed, _ = temporal.run_bidirectional(deps, confirmed, pending)
 
         self.assertEqual(len(kept_conf), 1)
         self.assertEqual([e["event_ids"] for e in kept_unex], [[2]])
@@ -173,7 +172,7 @@ class EventExportV10Tests(unittest.TestCase):
         )
         self.assertNotIn("healing_evidence", payload2["events"][0]["memberships"][0])
 
-    def test_stage7_companion_events_export_strict_match_and_no_unretained_sibling_leak(self) -> None:
+    def test_companion_events_export_strict_match_and_no_unretained_sibling_leak(self) -> None:
         raw_events = [
             {
                 "id": "FileToProcess:50:rename", "event_id": 50, "rel": "f2p", "rel_full": "FileToProcess",
@@ -266,12 +265,7 @@ class EventExportV10Tests(unittest.TestCase):
                 poi_rows=[{"event_id": 60, "rel": "p2f", "action": "write"}],
             ))
             confirmed_map = {edge_key(confirmed[0]): confirmed[0]}
-            zero_eval = dict.fromkeys(
-                ("recall", "precision", "steps_hit", "steps_total", "reported_triples",
-                 "must_hits", "gt_edges", "rule_hits", "rules_total", "rule_misses", "correct_edges"),
-                0,
-            )
-            with patch.object(s7_reporting.scorer, "evaluate", return_value=zero_eval), redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()):
                 res = s7_reporting.run_reporting(ctx, confirmed_map, unexcluded, [], [], [], [], [], {}, deps=deps)
             ev_path = default_events_path(report_path)
             self.assertEqual(Path(res["events_file"]), ev_path)
