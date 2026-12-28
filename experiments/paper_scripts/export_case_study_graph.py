@@ -19,13 +19,12 @@ import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_DOT = REPO_ROOT / "output" / "case_study_scenario_8.dot"
-OUT_SVG = REPO_ROOT / "output" / "case_study_scenario_8.svg"
-
-DOCS_DOT = REPO_ROOT / "docs" / "paper_materials" / "case_study_scenario_8.dot"
-DOCS_SVG = REPO_ROOT / "docs" / "paper_materials" / "case_study_scenario_8.svg"
+OUT_DIR = REPO_ROOT / "output" / "paper-materials"
+OUT_DOT = OUT_DIR / "case_study_scenario_8.dot"
+OUT_SVG = OUT_DIR / "case_study_scenario_8.svg"
 
 def main():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     dot_content = """digraph Scenario8_FullGroundTruthAttackDAG {
     rankdir="LR";
     margin="0.08";
@@ -274,7 +273,7 @@ def main():
     proc_resolved -> net_upstream_dns  [label="sendto", style="dashed", color="#BDBDBD", fontcolor="#9E9E9E"];
 }
 """
-    # 写入 output/
+    # 写入 output/paper-materials/
     with open(OUT_DOT, "w", encoding="utf-8") as f:
         f.write(dot_content)
     print(f"[*] DOT 文件已写入: {OUT_DOT}")
@@ -287,13 +286,6 @@ def main():
         print(f"[-] 编译失败: {res.stderr}")
         return
     print(f"[+] SVG 生成成功: {OUT_SVG}")
-
-    # 同步至 docs/paper_materials/
-    with open(DOCS_DOT, "w", encoding="utf-8") as f:
-        f.write(dot_content)
-    with open(DOCS_SVG, "wb") as f_out, open(OUT_SVG, "rb") as f_in:
-        f_out.write(f_in.read())
-    print(f"[+] 已同步更新至: {DOCS_SVG}")
 
 if __name__ == "__main__":
     main()
