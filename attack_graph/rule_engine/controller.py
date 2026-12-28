@@ -1,9 +1,9 @@
 """双向神经符号规则引擎在线控制平面（4 个主动控制点）。
 
-控制点 1（Stage 3.5）：边级前置良性快通道（分束前排除确定的正常系统噪音，直接记入 rejected）。
-控制点 2（Stage 4）  展示攻击规则、良性先验、异质束提示与核实的事件关系。
-控制点 3（Stage 4.5） 复核各层的整组结论、规则引用与样本编号。
-控制点 4（Stage 5/6）：阶段 5 良性防扩散守卫 + 阶段 6 残余未决边（unexcluded_kept）规则裁决。
+控制点 1（分束前）：边级前置良性快通道（分束前排除确定的正常系统噪音，直接记入 rejected）。
+控制点 2（提示词）：展示攻击规则、良性先验、异质束提示与核实的事件关系。
+控制点 3（判定后）：复核各层的整组结论、规则引用与样本编号。
+控制点 4（因果补全与碎片过滤）：良性防扩散守卫 + 残余未决边（unexcluded_kept）规则裁决。
 
 关闭 --no-rules 时，enabled=False，上述 4 个控制点整体停用，保证消融实验边界绝对干净。
 """
@@ -25,6 +25,7 @@ from models import (
     is_loopback_dns_resolver,
     parse_endpoint,
     pipe_peer_class,
+    semantic_object_family,
 )
 from os_ontology import (
     AUTH_MARKERS,
@@ -55,7 +56,6 @@ from rule_engine.semantics import (
     NOISE_OBJECT_FAMILIES,
     edge_signature_1hop,
     extract_graph_semantics,
-    semantic_object_family,
 )
 from rule_engine.axioms import (
     AttackAxiomHit,
@@ -125,7 +125,7 @@ class EdgeRuleAssessment:
 
 @dataclass
 class BundleRuleProfile:
-    """单个候选束的聚合双向证据画像（供提示词渲染与双向后置守卫共用）。"""
+    """单个候选束的聚合双向证据画像（供提示词渲染与全层级整组复核共用）。"""
     size: int
     attack_member_count: int
     high_conf_attack_member_count: int
@@ -279,7 +279,7 @@ class NeuroSymbolicRuleController:
             a = self.assessments.get(key[:3])
         return a
 
-    # ---- 控制点 1：边级前置良性快通道（Stage 3.5，分束前执行） ----
+    # ---- 控制点 1：边级前置良性快通道（分束前执行） ----
 
     def filter_benign_fastpath(
         self,
@@ -311,7 +311,7 @@ class NeuroSymbolicRuleController:
         self.stats["fastpath_benign_pruned"] += len(pruned)
         return remaining, pruned
 
-    # ---- 控制点 2：对比式结构证据画像与渲染（Stage 4 提示词） ----
+    # ---- 控制点 2：分组结构参考、事件关系与渲染 ----
 
     def profile_bundle(
         self,
@@ -410,7 +410,7 @@ class NeuroSymbolicRuleController:
         item: dict[str, Any],
         records: Mapping[Any, Mapping[str, Any]],
     ) -> list[str]:
-        """生成面向大模型的对比式结构证据卡，并同步挂载审计元数据。"""
+        """生成面向大模型的分组结构参考与事件关系，并同步挂载审计元数据。"""
         if not self.enabled:
             item["_rag_rules"] = []
             item["_rule_profile"] = None
@@ -497,7 +497,7 @@ class NeuroSymbolicRuleController:
         lines.extend(render_relations(self.relations, item["members"]))
         return lines
 
-    # ---- 控制点 3：双向后置符号核验（Stage 4.5，替代旧单向 RAG_GUARD） ----
+    # ---- 控制点 3：全层级整组复核 ----
 
     def verify_batch_verdicts(
         self,

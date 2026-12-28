@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from causal.builder import fold_records
-from causal.evidence import _index, certify_healing
+from causal.evidence import certify_healing, index_events
 from causal.traversal import Event
 
 
@@ -45,11 +45,11 @@ class InstanceProofs(unittest.TestCase):
         rows, _ = fold_records([ex, file])
         k = next(iter(rows))
         for seq in ([ex, file], [file, ex]):
-            self.assertCountEqual([w.rel for w in _index(rows, seq)[k].values()], ["p2p", "f2p"])
-        self.assertEqual(len(_index(rows, [ex, file, ex])[k]), 0)
+            self.assertCountEqual([w.rel for w in index_events(rows, seq)[k].values()], ["p2p", "f2p"])
+        self.assertEqual(len(index_events(rows, [ex, file, ex])[k]), 0)
         other = raw(ex.event_id, ex.start, "p2p", "another", ex.other, "exec", "q")
         merged, _ = fold_records([other, ex])
-        self.assertFalse(_index(merged, [ex, other])[k])
+        self.assertFalse(index_events(merged, [ex, other])[k])
 
     def test_fork_overlap(self):
         parent, birth, execution, read = chain()

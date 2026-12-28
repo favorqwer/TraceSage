@@ -27,7 +27,8 @@ from parser.tsg_format import (
     REL_CODES as TSG_REL_CODES,
     TSGReader,
 )
-from causal.traversal import Event, event_ruling, object_ruling
+from causal.ruling import event_ruling, object_ruling
+from causal.traversal import Event
 from models import is_derivation, split_process_key
 
 _SENSITIVE_REL_CODES = PRODUCER_REL_CODES | frozenset((TSG_REL_CODES["p2p"],))

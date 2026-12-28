@@ -11,7 +11,6 @@ from functools import lru_cache
 from typing import Any, Iterable, Mapping
 
 from models import is_local_socket, network_state
-from models import semantic_object_family  # noqa: F401 供规则模块沿用原导入路径
 from os_ontology import (
     AUTH_MARKERS,
     BROWSER_XDG_CACHE_MARKERS,

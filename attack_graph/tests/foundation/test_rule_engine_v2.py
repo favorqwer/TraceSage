@@ -5,7 +5,7 @@
 2. 7 类带进程实例与时间先后约束的通用攻击因果公理（A1-A7）
 3. 2 类通用 POSIX 物理良性不变量（无载荷/无状态操作与未污染只读系统静态资源，不含软件特例名单）
 4. 统一单文件知识库（无留一折）：full/universal 模式、同源告警、时序/进程实例连续性、高扇出进程枢纽防爆炸
-5. 4 个在线控制点（前置良性快通道与阶段 6 不复活、对比提示词、双向后置守卫、阶段 5 防扩散与残余未决边裁决）
+5. 4 个在线控制点（前置良性快通道与碎片过滤不复活、分组结构参考与事件关系、全层级整组复核、因果补全防扩散与残余未决边裁决）
 6. --no-rules 完整关闭隔离
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bundle_judge import prompt as rag_render  # noqa: E402
 from models import PipelineConfig, PipelineContext  # noqa: E402
-from causal import heal as s5_causal_heal, debris as s6_pruning  # noqa: E402
+from causal import debris, heal  # noqa: E402
 from models import CandidatePool  # noqa: E402
 from rule_engine import (  # noqa: E402
     NeuroSymbolicRuleController,
@@ -154,7 +154,7 @@ class TaxonomyAndAxiomTests(unittest.TestCase):
         self.assertEqual(classify_universal_benign(e_probe, sem, set()).rule_id, "B6_PURE_PROBE")
 
     def test_rename_f2p_broadcast_bus_xdg_cache_and_proc_family_regressions(self) -> None:
-        from rule_engine import semantic_object_family
+        from models import semantic_object_family
 
         # 1) File -> Process 的 rename 绝不能把执行改名的程序路径误写进 written_files
         e_ren_src = _edge("/var/tmp/old.txt", "rename", "/usr/bin/mv", "File", "Process", rels=["f2p"])
@@ -362,7 +362,7 @@ class UnifiedKBAndControlPlaneTests(unittest.TestCase):
             self.assertIn((e_benign_kb["src"], "read", e_benign_kb["dst"]), pruned_keys)
             self.assertNotIn((e_persist["src"], "write", e_persist["dst"]), pruned_keys)
 
-            # 控制点 2 & 3：对比式提示词 + 双向后置守卫
+            # 控制点 2 & 3：分组结构参考与事件关系 + 全层级整组复核
             records = {(e["src"], e["syscall"], e["dst"]): e for e in pool_edges}
             item_atk = {
                 "id": "B0001", "level": 0, "size": 2,
@@ -418,7 +418,7 @@ class UnifiedKBAndControlPlaneTests(unittest.TestCase):
             self.assertEqual(verdicts_last["B0001"]["verdict"], "mixed")
             self.assertEqual(gstats_last["recheck_none"], 1)
 
-            # 模块二只读证据索引：安全良性边进入 safe_benign_keys，攻击持久化边不进入；阶段 6 不复活前置排除边
+            # 模块二只读证据索引：安全良性边进入 safe_benign_keys，攻击持久化边不进入；碎片过滤 不复活前置排除边
             self.assertIn((e_benign_univ["src"], "read", e_benign_univ["dst"]), ctrl.evidence_index.safe_benign_keys)
             self.assertNotIn((e_persist["src"], "write", e_persist["dst"]), ctrl.evidence_index.safe_benign_keys)
 
@@ -426,7 +426,7 @@ class UnifiedKBAndControlPlaneTests(unittest.TestCase):
             ctx.rule_controller = ctrl
             pool = CandidatePool(pool_edges)
             confirmed_map = {(e_persist["src"], "write", e_persist["dst"]): e_persist}
-            _fc, _dp, final_unexcl, final_excl = s6_pruning.run_post_pruning(
+            _fc, _dp, final_unexcl, final_excl = debris.run_post_pruning(
                 ctx, confirmed_map, pool, [], [], [e_resid_bg, e_resid_tp], [],
                 rule_fastpath_excluded=fast_pruned,
             )
@@ -665,7 +665,7 @@ class UnifiedKBAndControlPlaneTests(unittest.TestCase):
 
     def test_mount_view_prefix_a2_self_clone_and_residual_net_causal_binding(self) -> None:
         """验证挂载视图前缀剥离、公理 A2 排除同程序自派生、M1/M2 良性一致及残余外联因果绑定。"""
-        from causal.traversal import object_ruling
+        from causal.ruling import object_ruling
         from models import classify_physical_benign
 
         # 1) 挂载视图前缀：/run/systemd/unit-root/proc/... 命中 B8，而 .../etc/shadow 绝不剪除

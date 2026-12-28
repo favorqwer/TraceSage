@@ -5,8 +5,8 @@ from bisect import bisect_left
 from collections import defaultdict
 from ipaddress import ip_address
 
-from causal.evidence import Key, Row, _before, _index, _observed
-from causal.session_evidence import SessionEvidence, _accept, _payload, _viable, identity
+from causal.evidence import Key, Row, before, index_events, observed
+from causal.session_evidence import SessionEvidence, is_accept, has_payload, viable, identity
 from causal.traversal import Event
 from models import ObservedRelations, network_state, semantic_object_family
 
@@ -27,7 +27,7 @@ class _Collector:
         self.result = ObservedRelations()
         self.records = records
         self.anchors = anchors
-        indexed = _index(records, events)
+        indexed = index_events(records, events)
         self.keys = {identity(ev): k for k, group in indexed.items() for ev in group.values()}
         self.remote: set[tuple[str, str]] = set()
 
@@ -55,20 +55,20 @@ class _Collector:
                 ep = _endpoint(ev.other)
                 if ep:
                     local[ep, ev.syscall] = ev
-            elif _accept(ev):
+            elif is_accept(ev):
                 ep = _endpoint(ev.other.partition("->")[2])
                 bind, listen = local.get((ep, "bind")), local.get((ep, "listen"))
-                if bind and listen and _before(bind, listen) and _before(listen, ev):
+                if bind and listen and before(bind, listen) and before(listen, ev):
                     for step in (bind, listen, ev):
                         self._note(step, "同进程同本地地址按序绑定→监听→接入", True)
             if ev.rel == "p2f" and ev.syscall in {"unlink", "rmdir", "truncate", "ftruncate"}:
                 if self.keys.get(identity(ev)) in self.anchors:
                     destructive = True
-            if _payload(ev) and network_state(ev.other) == "external":
+            if has_payload(ev) and network_state(ev.other) == "external":
                 self.remote.add((ev.src_host, ev.pid))
         if destructive:
             for ev in seq:
-                if _payload(ev):
+                if has_payload(ev):
                     self._note(ev, "此进程实例另有告警指定的破坏操作", True)
 
     def pipe(self, seq: list[Event], by_pid: dict[tuple[str, str], list[Event]]) -> None:
@@ -83,7 +83,7 @@ class _Collector:
             if i == len(readers):
                 continue
             r = readers[i]
-            if w.pid == r.pid or not _before(w, r):
+            if w.pid == r.pid or not before(w, r):
                 continue
             self._note(w, f"同管道后续读取者 {r.owner!r}")
             self._note(r, f"同管道先前写入者 {w.owner!r}")
@@ -94,12 +94,12 @@ class _Collector:
             proc = by_pid[w.src_host, pid]
             text = f"执行后写管道，后由 {owner!r} 读取" + ("，读者另有外网通信" if remote else "")
             for exe in proc:
-                if exe.rel != "p2p" or exe.action != "exec" or not _before(exe, w):
+                if exe.rel != "p2p" or exe.action != "exec" or not before(exe, w):
                     continue
                 self._note(exe, text, remote)
                 for read in proc:
                     if (read.rel != "f2p" or read.action != "read" or not read.bytes_known or read.bytes <= 0
-                            or not _before(exe, read) or not _before(read, w)):
+                            or not before(exe, read) or not before(read, w)):
                         continue
                     key = self.keys.get(identity(read))
                     if key is not None:
@@ -114,14 +114,14 @@ def collect_relations(events: list[Event], records: dict[Key, Row], anchors: set
     pipes = defaultdict(list)
     accepts = []
     for ev in events:
-        if not _viable(ev):
+        if not viable(ev):
             continue
         by_pid[ev.src_host, ev.pid].append(ev)
-        if _accept(ev):
+        if is_accept(ev):
             accepts.append(ev)
         if ev.other.startswith("pipe:") and ev.bytes_known and ev.bytes > 0:
             pipes[ev.src_host, ev.other].append(ev)
-    SessionEvidence(events, accepts, set(), _observed, on_exchange=collector.exchange)
+    SessionEvidence(events, accepts, set(), observed, on_exchange=collector.exchange)
     for seq in by_pid.values():
         collector.process(seq)
     for seq in pipes.values():

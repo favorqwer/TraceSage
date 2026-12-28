@@ -1,6 +1,6 @@
-"""第 1 层判据表的单测（不需要数据库、不需要模型）：对象角色、事件判定。
+"""取数期判据表的单测（不需要数据库、不需要模型）：对象角色、事件判定。
 
-口径（`config/closure_rules.json` + `causal/traversal.py`）：
+口径（`config/closure_rules.json` + `causal/ruling.py`）：
 - 对象判据按表顺序取第一个命中，后果是「不展开对象」与「不追交接」；
 - 事件判据：零字节的数据读取（读类边、搬 0 字节）与连接建立类（不算交付）。
 """
@@ -13,8 +13,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from causal import traversal as J
-from causal import traversal as T
+from causal import ruling as J
 from os_ontology import is_dynamic_library, is_forward_carrier
 
 
@@ -55,7 +54,7 @@ class ObjectRulingTest(unittest.TestCase):
 
     def test_content_carrying_entries_come_first(self) -> None:
         """能承载内容的条目排在 /dev、/run 大类之前（顺序即优先级）。"""
-        ids = [rule.id for rule in T.load().of("object")]
+        ids = [rule.id for rule in J.load().of("object")]
         self.assertLess(ids.index("obj.deliver.memory_terminal_stdio"),
                         ids.index("obj.nondelivery.device_node"))
         self.assertLess(ids.index("obj.deliver.user_runtime_socket"),

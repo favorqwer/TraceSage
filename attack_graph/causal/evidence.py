@@ -26,7 +26,7 @@ def _matches(ev: Event, row: Row) -> bool:
     return True
 
 
-def _observed(ev: Event) -> bool:
+def observed(ev: Event) -> bool:
     if not ev.has_start or ev.end < ev.start:
         return False
     if ev.effect == "failure" or (ev.result is not None and ev.result < 0):
@@ -45,7 +45,7 @@ def _observed(ev: Event) -> bool:
     return ev.effect == "success" or ev.result is not None
 
 
-def _before(left: Event, right: Event) -> bool:
+def before(left: Event, right: Event) -> bool:
     return (left.event_id != right.event_id and left.src_host == right.src_host
             and left.end <= right.start and left.start < right.start)
 
@@ -79,10 +79,10 @@ class _Support:
         birth, execution = births[0], execs[0]
         prior = next((w for w in self.process[ev.src_host, birth.other_process_id]
                       if w.rel == "p2p" and w.action == "exec" and w.pid == birth.other_process_id
-                      and _before(w, birth)), None)
-        output = next((w for w in self.output[ev.src_host, execution.pid] if _before(execution, w)), None)
+                      and before(w, birth)), None)
+        output = next((w for w in self.output[ev.src_host, execution.pid] if before(execution, w)), None)
         if not output:
-            output = next((w for w in self.input[ev.src_host, execution.pid] if _before(execution, w)), None)
+            output = next((w for w in self.input[ev.src_host, execution.pid] if before(execution, w)), None)
         if not prior or not output or len({w.event_id for w in (prior, birth, execution, output)}) != 4:
             return []
         return [prior, execution if ev is birth else birth, output]
@@ -106,7 +106,7 @@ class _Support:
                 if chain := self._execution_chain(ev):
                     return "confirmed_parent_clone_exec_activity", chain
                 return None
-            later = next((w for w in proc if _before(ev, w) and (
+            later = next((w for w in proc if before(ev, w) and (
                 w.rel != "p2p" or w.other_process_id == ev.pid
             )), None)
             if ev.other_process_id and later:
@@ -119,26 +119,26 @@ class _Support:
                 if ev.pid != w.pid:
                     continue
                 for first, second in ((ev, w), (w, ev)):
-                    if (first.syscall in {"accept", "accept4", "connect"} and _before(first, second)
+                    if (first.syscall in {"accept", "accept4", "connect"} and before(first, second)
                             and second.action in {"send", "recv", "write", "read"}):
                         return "connection_io", [w]
         elif ev.rel == "f2p":
             for w in obj:
-                if w.rel == "p2f" and w.action == "write" and _before(w, ev):
+                if w.rel == "p2f" and w.action == "write" and before(w, ev):
                     if ev.other.startswith("pipe:") and w.pid == ev.pid:
                         continue
                     if ev.action in {"read", "exec", "mmap", "mmap_exec"}:
                         return "read_after_write", [w]
         elif ev.rel == "p2f":
             pipe = ev.other.startswith("pipe:")
-            before = next((w for w in proc if _before(w, ev)), None)
+            prior = next((w for w in proc if before(w, ev)), None)
             for w in obj:
-                if w.rel != "f2p" or w.action not in {"read", "exec", "mmap", "mmap_exec"} or not _before(ev, w):
+                if w.rel != "f2p" or w.action not in {"read", "exec", "mmap", "mmap_exec"} or not before(ev, w):
                     continue
                 if pipe and ev.action == "write" and w.pid != ev.pid and w.action == "read":
                     return "pipe_transfer", [w]
-                if not pipe and before and ev.action in {"write", "create", "chmod"}:
-                    return "file_consumption", [before, w]
+                if not pipe and prior and ev.action in {"write", "create", "chmod"}:
+                    return "file_consumption", [prior, w]
         return None
 
 
@@ -149,7 +149,7 @@ def _ref(ev: Event) -> Row:
             "bytes": ev.bytes if ev.bytes_known else None}
 
 
-def _index(confirmed: dict[Key, Row], events: list[Event]) -> dict[Key, dict[tuple, Event]]:
+def index_events(confirmed: dict[Key, Row], events: list[Event]) -> dict[Key, dict[tuple, Event]]:
     """同一操作可投影为不同图关系。同主机、同号、同类型仍有多个实例时拒绝消歧。"""
     refs: dict[int, list[Key]] = defaultdict(list)
     for key, row in confirmed.items():
@@ -175,7 +175,7 @@ def _index(confirmed: dict[Key, Row], events: list[Event]) -> dict[Key, dict[tup
 def _permit_spawn(birth: Event, execution: Event) -> bool:
     """仅在图中明确的父子关系上允许父进程尚未返回。"""
     return (birth.rel == execution.rel == "p2p" and birth.action == "clone" and execution.action == "exec"
-            and _observed(birth) and _observed(execution) and bool(birth.other_process_id)
+            and observed(birth) and observed(execution) and bool(birth.other_process_id)
             and birth.src_host == execution.src_host and birth.event_id != execution.event_id
             and birth.pid == execution.other_process_id and birth.pid != birth.other_process_id
             and birth.pid != execution.pid and birth.start < execution.start)
@@ -185,8 +185,8 @@ def _proposed_sessions(index: dict, proposals: dict, confirmed: dict, events: li
                        denied: set[Key]) -> SessionEvidence:
     eligible = (w for key in confirmed if key not in denied for w in index[key].values())
     independent = {identity(w) for key in confirmed if key not in proposals for w in index[key].values()
-                   if w.rel in {"p2n", "n2p"} and _observed(w) and key not in denied}
-    return SessionEvidence(events, eligible, independent, _observed)
+                   if w.rel in {"p2n", "n2p"} and observed(w) and key not in denied}
+    return SessionEvidence(events, eligible, independent, observed)
 
 
 def certify_healing(
@@ -197,16 +197,16 @@ def certify_healing(
     if not proposals:
         return []
     observations = {edge_key(e): e for e in pending or ()}
-    index = _index({**observations, **confirmed}, events)
+    index = index_events({**observations, **confirmed}, events)
     support = _Support()
     for key in confirmed:
         if key in proposals:
             for ev in index[key].values():
-                if _observed(ev):
+                if observed(ev):
                     support.observe(ev, proposal=True)
             continue
         for ev in index[key].values():
-            if _observed(ev):
+            if observed(ev):
                 support.add(ev)
                 support.observe(ev)
     prior = {edge_key(e): e for e in excluded}
@@ -214,7 +214,7 @@ def certify_healing(
         if key in confirmed or key in prior:
             continue
         for ev in index[key].values():
-            if _observed(ev):
+            if observed(ev):
                 support.observe(ev)
     blocked_stages = {"s4_fanout_skip", "rule_v2_benign"}
     denied = {k for k, e in {**observations, **prior}.items() if e.get("prune_stage") in blocked_stages}
@@ -225,7 +225,7 @@ def certify_healing(
         blocked = key in denied or previous.get("prune_stage") in blocked_stages
         keep, proof = [], []
         for ev in index[key].values():
-            match = support.witness(ev) if not blocked and _observed(ev) else None
+            match = support.witness(ev) if not blocked and observed(ev) else None
             if not blocked and ev.rel in {"p2p", "n2p"}:
                 match = sessions.evidence.get(identity(ev)) or match
             if match:

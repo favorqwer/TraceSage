@@ -13,18 +13,18 @@ Proof = tuple[str, list[Event]]
 ExchangeObserver = Callable[[Event, list[Event], tuple[Event, Event]], None]
 
 
-def _viable(w: Event) -> bool:
+def viable(w: Event) -> bool:
     return (bool(w.src_host and w.pid) and w.src_host == w.dst_host and w.has_start
             and (w.has_end or w.time_kind == "point") and w.end >= w.start
             and w.effect != "failure" and (w.result is None or w.result >= 0))
 
 
-def _accept(w: Event) -> bool:
+def is_accept(w: Event) -> bool:
     return w.rel == "n2p" and w.syscall in {"accept", "accept4"} and w.action == "accept"
 
 
-def _payload(w: Event) -> bool:
-    return (w.bytes_known and w.bytes > 0 and _viable(w) and (
+def has_payload(w: Event) -> bool:
+    return (w.bytes_known and w.bytes > 0 and viable(w) and (
         (w.rel == "n2p" and w.action in {"recv", "read"})
         or (w.rel == "p2n" and w.action in {"send", "write"})
     ))
@@ -53,7 +53,7 @@ class SessionEvidence:
         self.birth: dict[Key, list[Event]] = defaultdict(list)
         self.replaced: dict[Key, list[Event]] = defaultdict(list)
         self.evidence: dict[tuple, Proof] = {}
-        sessions = [e for e in admitted if _accept(e)]
+        sessions = [e for e in admitted if is_accept(e)]
         self.eligible = {identity(e) for e in sessions}
         accepted = {(e.src_host, e.other) for e in sessions}
         if not accepted:
@@ -74,9 +74,9 @@ class SessionEvidence:
                 continue
             if w.rel in {"n2p", "p2n"}:
                 # 连接对象被复用时，即使下一个接入失败，也不能越过它寻找本次读写。
-                if _accept(w) or w.syscall == "connect":
+                if is_accept(w) or w.syscall == "connect":
                     self.start[w.src_host, w.other].append(w)
-                elif _payload(w):
+                elif has_payload(w):
                     io[w.src_host, w.other].append(w)
             elif w.rel == "p2p" and w.other_process_id:
                 if w.action in {"clone", "exec"}:
@@ -99,7 +99,7 @@ class SessionEvidence:
                 return None
             seen.add(k)
             edge = self.birth[k][0]
-            if (not _viable(edge) or not observed(edge) or edge.src_host != accept.src_host
+            if (not viable(edge) or not observed(edge) or edge.src_host != accept.src_host
                     or not edge.other_process_id or edge.pid == edge.other_process_id
                     or edge.end > limit or edge.start >= limit or edge.start < accept.end
                     or self.exits.get(k, limit + 1) <= limit):
@@ -135,7 +135,7 @@ class SessionEvidence:
                 buckets[i].append(w)
             for i, rows in buckets.items():
                 a = starts[i]
-                if not _accept(a) or not _viable(a) or (i and starts[i - 1].start == a.start):
+                if not is_accept(a) or not viable(a) or (i and starts[i - 1].start == a.start):
                     continue
                 first = {q.pid: q for q in reversed(rows)}
                 paths = {pid: self._path(a, w, observed) for pid, w in first.items()}

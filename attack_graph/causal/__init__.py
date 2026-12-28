@@ -25,14 +25,9 @@ from causal.heal import (
     run_causal_heal,
 )
 from causal.refiner import RefinementOutcome, run_causal_refinement
+from causal.ruling import event_ruling, is_startup_dependency, object_ruling
 from causal.temporal import protect, reachable, run_bidirectional
-from causal.traversal import (
-    Event,
-    event_ruling,
-    is_startup_dependency,
-    object_ruling,
-    run_causal_closure,
-)
+from causal.traversal import Event, run_causal_closure
 from causal.tsg_source import TSGSource, open_source, open_tsg_source
 
 __all__ = [

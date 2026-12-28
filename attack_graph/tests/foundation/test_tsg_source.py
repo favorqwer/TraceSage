@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import config_loader as cfg  # noqa: E402
 from causal import traversal as C  # noqa: E402
-from causal.traversal import event_ruling, object_ruling  # noqa: E402
+from causal.ruling import event_ruling, object_ruling  # noqa: E402
 from causal.tsg_source import TSGSource  # noqa: E402
 from models import PRODUCER_RELS, labels_of, owner_is_source  # noqa: E402
 

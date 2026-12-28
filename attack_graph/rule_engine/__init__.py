@@ -27,7 +27,6 @@ from rule_engine.semantics import (
     classify_endpoint,
     edge_signature_1hop,
     extract_graph_semantics,
-    semantic_object_family,
 )
 
 __all__ = [
@@ -50,5 +49,4 @@ __all__ = [
     "edge_signature_1hop",
     "evaluate_attack_axioms",
     "extract_graph_semantics",
-    "semantic_object_family",
 ]

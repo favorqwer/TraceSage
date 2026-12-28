@@ -25,7 +25,8 @@ from models import (
     owner_is_source,
     triple,
 )
-from causal.traversal import Event, is_startup_dependency, run_causal_closure
+from causal.ruling import is_startup_dependency
+from causal.traversal import Event, run_causal_closure
 from causal.tsg_source import open_source, open_tsg_source
 
 
@@ -577,7 +578,7 @@ def seed_events(deps: "Deps") -> list[Event]:
 
 
 def event_to_raw_dict(ev: Event) -> dict[str, Any]:
-    """按需将单条轻量 Event 对象转为规范原始事件字典（仅在阶段 6.5 / 阶段 7 对目标事件调用）。"""
+    """按需将单条轻量 Event 对象转为规范原始事件字典（仅在时序剪枝与事件明细导出时对目标事件调用）。"""
     rel_short = normalize_rel(ev.rel)
     src_label, dst_label = labels_of(rel_short)
     rel_full = f"{src_label}To{dst_label}"
