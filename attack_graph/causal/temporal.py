@@ -439,9 +439,46 @@ def _propagate_compromised_procs(
     return comp_procs
 
 
+def _service_instance_procs(
+    events: list[dict],
+    comp_procs: set[str],
+    sup_nodes: set[str],
+    hub_nodes: set[str],
+    bg_nodes: set[str],
+) -> set[str]:
+    """同主机同监听端点的服务实例组：组内任一进程进入失陷分量时整组纳入（仅用于待复核网络边）。"""
+    groups: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for ev in events:
+        if ev["rel"] != "NetworkToProcess":
+            continue
+        if ev.get("action") != "accept" and ev.get("syscall") not in ("accept", "accept4"):
+            continue
+        net = str(ev["src"])
+        if not net.startswith("Network:"):
+            continue
+        _, sep, local = net[len("Network:"):].partition("->")
+        if not sep or not local:
+            continue
+        groups[(ev["src_host"], local)].add(ev["dst"])
+    if not comp_procs:
+        return set()
+    blocked = sup_nodes | hub_nodes | bg_nodes
+    out: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for procs in groups.values():
+            if procs & (comp_procs | out):
+                add = procs - out - blocked
+                if add:
+                    out |= add
+                    changed = True
+    return out
+
+
 def _compute_causal_component(
     events: list[dict], anchors: set[str], signals: dict[str, set]
-) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+) -> tuple[set[str], set[str], set[str], set[str], set[str], set[str]]:
     """计算阻塞枢纽后的反向可达集与双向因果失陷进程分量。"""
     sup_nodes, hub_nodes, postinst_nodes, pkg_nodes, bg_nodes = _classify_special_nodes(events, signals)
     conf_ids = signals["conf_ids"]
@@ -497,6 +534,9 @@ def _compute_causal_component(
     comp_procs = _propagate_compromised_procs(
         seed_procs, sup_nodes, hub_nodes, outgoing_spawn, exit_children, file_writers, file_readers
     )
+    service_procs = _service_instance_procs(events, comp_procs, sup_nodes, hub_nodes, bg_nodes)
+    if service_procs:
+        print(f"[时序剪枝] 服务实例组扩展 {len(service_procs)} 个进程（同主机同监听端点）", flush=True)
 
     keep_ev = set(visited)
     comp_pipes: set[str] = set()
@@ -508,7 +548,7 @@ def _compute_causal_component(
             keep_ev.add(ev["id"])
             if ev["rel"] == "ProcessToFile" and ev["src"] in comp_procs:
                 comp_pipes.add(ev["dst"])
-    return visited, comp_procs, pkg_nodes, keep_ev, comp_pipes
+    return visited, comp_procs, pkg_nodes, keep_ev, comp_pipes, service_procs
 
 
 def _is_unexcluded_causal(
@@ -518,6 +558,7 @@ def _is_unexcluded_causal(
     comp_procs: set[str],
     pkg_nodes: set[str],
     comp_pipes: set[str],
+    service_procs: set[str] | None = None,
 ) -> bool:
     if ev["start"] is None or ev["finish"] is None:
         return True
@@ -542,6 +583,13 @@ def _is_unexcluded_causal(
                 return True
             file_path = normalize_mount_view_path(src_s if ev["rel"] == "FileToProcess" else dst_s)
             return not file_path.startswith(_SYSTEM_RUNTIME_READ_PREFIXES)
+    if (
+        service_procs
+        and pnode in service_procs
+        and pnode not in pkg_nodes
+        and ev["rel"] in ("ProcessToNetwork", "NetworkToProcess")
+    ):
+        return True
     return False
 
 
@@ -555,7 +603,9 @@ def run_bidirectional(
     all_edges = list(confirmed_map.values()) + list(pending)
     events, anchors = _load_events_and_anchors(deps, confirmed_map.values(), pending)
     signals = _collect_edge_signals(all_edges)
-    visited, comp_procs, pkg_nodes, keep_ev, comp_pipes = _compute_causal_component(events, anchors, signals)
+    visited, comp_procs, pkg_nodes, keep_ev, comp_pipes, service_procs = _compute_causal_component(
+        events, anchors, signals
+    )
 
     members = defaultdict(list)
     for event in events:
@@ -591,7 +641,7 @@ def run_bidirectional(
         matched, complete = _match_edge_events(edge, members)
         if not complete or any(
             ev["eid"] in signals["persist_eids"]
-            or _is_unexcluded_causal(edge, ev, visited, comp_procs, pkg_nodes, comp_pipes)
+            or _is_unexcluded_causal(edge, ev, visited, comp_procs, pkg_nodes, comp_pipes, service_procs)
             for ev in matched
         ):
             kept_unex.append(edge)
@@ -638,6 +688,7 @@ def run_bidirectional(
         "reachable_events": len(visited),
         "alert_events": len(anchors),
         "kept_incomplete_edges": incomplete,
+        "service_group_procs": len(service_procs),
     }
     print(
         f"[时序剪枝] 移除 {len(rem_conf)} 条孤立已确认边与 {len(rem_unex)} 条待复核边，"

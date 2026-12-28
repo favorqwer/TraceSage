@@ -100,6 +100,7 @@ TraceSage/
 ### 基线产物归属
 
 - 正式基线：当前开发主线 `attack_graph` 写 `output/attack-graph-baseline/`；调查引擎写 `output/engine-baseline/<场景名>/`；历史冻结基线只读保留在 `output/provenance-baseline/`。
+- 研究点一每次跑完主实验或消融，立即在结果文件和给用户的汇报里并列记录同场景原正式基线、本次实测和差值，至少包括召回率、查准率、命中数、报告三元组数、模型请求、token 与耗时。消融同时给出组间对比。基线缺失或口径不一致时明确注明。
 - 当次运行与测试产物：统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`），均不得当作正式基线，也不得覆盖既有基线。
 - `tools/run_all_engine_v2.py` 必须显式传入当次运行的 `--output-root`；直接调用 `experiments/DEPIMPACT/baseline/run-baseline.sh` 做当次测试时必须显式传输出目录（默认目录指向正式基线）。落盘文件构成（`baseline.json`、`groundtruth-eval.txt`、`OVERVIEW.md`）与汇总口径见 `docs/agents/evaluation-protocol.md`。
 
