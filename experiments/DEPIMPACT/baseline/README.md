@@ -1,14 +1,13 @@
 # 调查流程基线（baseline runner）
 
+> 适用范围：调查引擎基线 runner。｜ 权威级别：L1 契约（参数、产物与确定性）。｜ 何时读：跑引擎测试、核对产物格式时。
+
 本目录包含对一条 ProGQL 调查流程的**确定性复现工具**（逐阶段复现查询语言层描述的
 调查流程），以及它产出的回归对比基线。
 
-## 背景
+## 流程
 
-ProGQL 查询语言层（语法/解析器/AST 构建器）已从本仓库删除，`main/Main.java` 因仍引用
-已删除的解析器而无法编译。`BaselineRunner` 以**程序化构造** gql AST 对象的方式驱动剩余
-引擎（TSGTraversal 直读 `.tsg` + GQLBackwardPropagate + 图操作，全程零 Neo4j），逐阶段复现查询文件描述的
-流程：
+`BaselineRunner` 以**程序化构造** gql AST 对象的方式驱动调查引擎（TSGTraversal 直读 `.tsg` + GQLBackwardPropagate + 图操作，全程零 Neo4j），逐阶段复现查询文件描述的流程（仓库不包含 ProGQL 查询语言层，`main/Main.java` 不在构建范围）：
 
 1. 定位 POI（`NetworkEvent{optype:"write"}` 写往外传地址，映射到 TSG2 的
    `p2n {syscall:"write"}`）并以因果约束
@@ -59,9 +58,9 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh 1_Web_Exploit_Ransomware \
 - 产物：`output/engine-baseline/<outDir>/baseline.json`（该目录被 `.gitignore` 忽略，
   不随仓库版本化，跨机器需手动保留）。
 - 依赖：JDK 17+ 与本机 `~/.m2/repository` 中的 12 个非 Neo4j 依赖 jar（清单见脚本内 `CP`，
-  已移除全部 Neo4j/Netty/reactive-streams 依赖，Linux/Windows 跨平台自适应类路径分隔符）。
+  不依赖 Neo4j/Netty/reactive-streams，Linux/Windows 跨平台自适应类路径分隔符）。
 - 编译方式：`javac` 直接编译 `src/main/java` 全部源码与 `baseline/BaselineRunner.java`
-  （旧 Neo4j 源码已完全移除，无需任何编译排除或 Neo4j 依赖 jar）。
+  （源码不依赖 Neo4j，无需编译排除或 Neo4j 依赖 jar）。
 
 ## 产物与对比方法
 

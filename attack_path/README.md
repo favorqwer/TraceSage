@@ -1,14 +1,16 @@
 # Attack Path：研究点二攻击路径推理主线
 
 > **目录定位**：`attack_path/` 是 TraceSage **研究点二（基于静态贝叶斯网络的系统异常行为推理方法）** 的主开发目录，与研究点一主线目录 `attack_graph/` 并列。运行期全程零 Neo4j 依赖，只读消费 `output/attack-graph-baseline/events_v2/*.events.json.gz` 与单文件全属性索引 `output/parser-v2/<场景名>.tsg`。
+> **权威级别**：L1 契约（研究点二模块、命令与问题状态的唯一真源）。｜ **何时读**：开发或改动 `attack_path`、查问题 1 ～ 27 进展时。
 
 ## 1. 与 `attack_graph/` 的依赖与耦合边界
 
-- **复用基础规则与索引工具**：`attack_path/` 通过 `_bridge.py` 导入 `attack_graph` 的场景配置、`domain.network`、`core.filters` 与无状态公共枢纽清单，并通过 `parser.tsg_format.TSGReader` 按需零拷贝只读访问 `output/parser-v2/<场景名>.tsg`。
+- **复用基础规则与索引工具**：`attack_path/` 通过 `_bridge.py` 导入 `attack_graph` 的 `config_loader`（场景配置与 POI）与 `reporting.default_events_path`（由报告路径推导伴生事件明细路径）；
+  `preprocess.py` 导入 `os_ontology.STATELESS_HUBS` 与 `models.parse_endpoint`、`models.is_loopback_dns_resolver`；图数据通过 `parser.tsg_format.TSGReader` 按需零拷贝只读访问 `output/parser-v2/<场景名>.tsg`。
 - **单向只读消费主线产物**：第一至第三阶段严格只读消费 `output/attack-graph-baseline/` 下的 `events_v2/*.events.json.gz`（不修改 `attack_graph/` 已有流程与正式基线）。
 - **第四阶段反馈联动**：反馈优化闭环（问题 24）需与 `attack_graph/` 配合，通过显式开关参数增量接入复核接口，保留现有基线与 `--replay-trace` 独立复现能力。
 
-## 2. 已落地模块全景（第一至第三阶段主干闭环，52 项单元测试全部通过）
+## 2. 已落地模块全景（第一至第三阶段主干闭环）
 
 ### 第一阶段：图数据准备与无环化（问题 1 ～ 8 已闭环）
 
@@ -41,19 +43,19 @@
 | `attack_path/infer.py` | 独立查路径命令：直接加载已保存模型文件、事件明细（`--scenario` 或 `--events`）与可疑终点（内嵌 `poi_events` 或显式 `--poi-event`），输出排序后的候选攻击路径；全程不重训、不读取标准答案 | 问题 22 + 23 |
 | `attack_path/run_phase3.py` | 10 场景端到端验证与消融对比入口（默认 `--rebuild` 从原始输入完整重建并按 `160/120` 步重训，可选 `--reuse-cache` 复用代码与输入双 SHA-256 指纹校验缓存，可选 `--load-model` 直接加载模型评测或 `--save-model` 保存模型）：对比 `BN_Full`、`BN_StrictProd`、`Ablation_NoBNMarginal`、`Ablation_NoPoiClamp`、`Ablation_DiscreteObs`、`Ablation_NoL2BundleDedup`、`Baseline_LLMOnly`、`Baseline_WeightProp` | 问题 16 ～ 23 |
 
-## 3. 阶段进展与最新实测基线（2026-11-29）
+## 3. 阶段进展与实测基线
 
-| 阶段 | 对应问题清单 | 当前状态 | 最新实测摘要 |
+| 阶段 | 对应问题清单 | 当前状态 | 说明 |
 |---|---|---|---|
-| 第一阶段：图数据准备与无环化 | 问题 1 ～ 8 | **已完成** | 10/10 严格无环、0 死端非终点节点、0 折叠时间倒挂、10/10 主路径物理可达 |
+| 第一阶段：图数据准备与无环化 | 问题 1 ～ 8 | **已完成** | 10/10 场景严格无环、0 死端非终点节点、0 折叠时间倒挂、10/10 主路径物理可达 |
 | 第二阶段：路径标注与评测体系 | 问题 9 ～ 16 | **已完成** | 10 份 `groundtruth/sysdig/path/*.path_gt.json` 全部通过 6 项门禁校验；五类边传播标签与按操作边有序严格评测稳定运行 |
-| 第三阶段：候选生成、贝叶斯建模与联合推理 | 问题 17 ～ 23 | **已完成融合并验证** | `52/52` 单元测试通过（`0.371s`）；独立固化模型 `output/runs/attack-path/bn_model_10scenarios.json`（`--threads 1`、10 场景训练、`2000/2000` 步，训练总耗时 `270.95s` / 拟合 `140.69s`）加载后在同一批 10 场景上评测，结果为 `cov(P/A)=1.00/1.00`，`Hit@1/3/5/10(P)=0.70/0.80/0.90/0.90`，`Hit@1/5(A)=0.70/1.00`，`MRR(P/A)=0.7729/0.8200`，`FP@5=0.60`，单场景平均推理耗时 `3.1387s`（双进程加载查路径逐条一致） |
-| 第四阶段与外部衔接 | 问题 24 ～ 27 | **待推进** | 详见交接总文档 `docs/design/研究点二实现问题清单与解决方案.md` |
+| 第三阶段：候选生成、贝叶斯建模与联合推理 | 问题 17 ～ 23 | **已完成融合并验证** | 10 场景 0 环；固化模型 `output/runs/attack-path/bn_model_10scenarios.json` 加载评测 `cov(P/A)=1.00/1.00`，逐场景名次、Hit@K、MRR、FP@K 与耗时以 `output/runs/attack-path/bn_model_10scenarios_eval.json` 为准 |
+| 第四阶段与外部衔接 | 问题 24 ～ 27 | **待推进** | 详见 `docs/design/研究点二实现问题清单与解决方案.md` |
 
 ## 4. 校验测试与运行命令
 
 ```powershell
-# 运行全部 52 项单元测试
+# 运行全部单元测试
 python -m unittest discover -s attack_path/tests -p "test_*.py" -v
 
 # 零 Neo4j 运行 10 场景第一阶段构图与诊断
@@ -71,5 +73,5 @@ python -m attack_path.run_phase3
 
 ## 5. 后续待推进事项
 
-1. **排序优化**：在 10 场景全量拟合评测中，`7_DB_Bruteforce_Datawipe` 的主路径排第 34 名，首条命中任一标注路径的候选排第 2 名。
+1. **排序优化**：已知单点 `7_DB_Bruteforce_Datawipe` 的主路径名次靠后（首条命中任一标注路径的候选排第 2 名），排查时对比候选路径与真实主路径在 `BNPathScoreBreakdown` 各分项上的分差，不针对场景调整全局阈值。
 2. **未启动主线工作**：按需推进问题 24（与 `attack_graph/` 联动的增量复核反馈衔接）及问题 25 ～ 27（参考 `docs/design/研究点二实现问题清单与解决方案.md`）。

@@ -4,7 +4,9 @@
 
 ## 基线产物落盘位置
 
-- 当前主线 `attack_graph/` 的唯一正式基线存放目录为 `output/attack-graph-baseline/`：基于零 Neo4j 环境（`output/parser-v2/*.tsg` 单文件 `tsg-v2` 索引；该基线由历史规则快照 `output/rule-kg/v1` 生成，当前统一规则库为 `output/rule-kg/v2/knowledge_base.json`，零留一折），固化 10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`；在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
+- 当前主线 `attack_graph/` 的唯一正式基线存放目录为 `output/attack-graph-baseline/`：基于零 Neo4j 环境（`output/parser-v2/*.tsg` 单文件 `tsg-v2` 索引；该基线由规则快照 `output/rule-kg/v1` 生成，现行统一规则库为 `output/rule-kg/v2/knowledge_base.json`，零留一折）。
+  固化内容：10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`。
+  在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
 - 历史冻结基线归档保留在 `output/provenance-baseline/`：包含 10 份压缩报告、`summary_v2.json`、代码指纹、`tested-source.zip` 与 `OVERVIEW.md`，作为历史对照组只读留档，严禁擅自覆盖。
 - 调查引擎（DEPIMPACT，位于 `experiments/DEPIMPACT`）的基线一律写 `output/engine-baseline/<场景名>/`：`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 对同一份产物的完整评分输出；汇总与口径写在 `output/engine-baseline/OVERVIEW.md`。
 - 当次运行时测试与消融产物统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`）；这些目录不得当作正式基线。
@@ -29,8 +31,7 @@ DARPA E3（5 场）与 E5（4 场）的 GT 已冻结为自包含的图事件三�
 `groundtruth/darpa-e3/` 与 `groundtruth/darpa-e5/`，字段为 `scenario`、`poi`、`graph`、
 `attack_path`。sysdig 自建场景的 10 份 GT 在 `groundtruth/sysdig/`：子图级在 `subgraph/`（`*.groundtruth.json`），
 路径级在 `path/`（`*.path_gt.json`）。评分与其他场景共用 `triplet-v1` 口径，
-不再经过 raw GT 与 `gt-to-tsg`
-映射转换：必标边自带 `event_ids` 与 `role`，POI 边带 `required_event_id`，活动组展开为
+直接使用 GT 三元组，不经过 raw GT 与 `gt-to-tsg` 映射转换：必标边自带 `event_ids` 与 `role`，POI 边带 `required_event_id`，活动组展开为
 `rules`；`graph` 指向 `output/parser-v2/<场景>.tsg`，评分器按场景名自动加载顶点种类。
 
 ```bash

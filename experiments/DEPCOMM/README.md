@@ -1,5 +1,7 @@
 # DEPCOMM (IEEE S&P 2022) 在 TraceSage `.tsg` 上的复现
 
+> 适用范围：DEPCOMM 图摘要基线复现。｜ 权威级别：L1 契约（依赖、运行与产物）。｜ 何时读：跑或核对 DEPCOMM 基线时。
+
 本目录位于 `experiments/DEPCOMM/`，按 IEEE S&P 2022 论文 *DEPCOMM: Graph Summarization on System Audit Logs for Attack Investigation*（Xu et al., pp. 540–557）在 TraceSage 单文件全属性溯源图索引 `output/parser-v2/<场景名>.tsg`（零 Neo4j）上无侵入复现。
 
 ## 一、运行依赖

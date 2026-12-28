@@ -7,9 +7,9 @@
 | 脚本 | 用途 |
 |---|---|
 | `tools/score_report_product.py` | `attack_graph` / 智能体报告 vs 标准答案评分（召回按步骤、查准按三元组，同一条边多次发生只计一次）；优先从 `output/parser-v2/<场景名>.tsg` 读取顶点标签（零 Neo4j） |
-| `tools/score_graph_product.py` | 引擎 `baseline.json` vs 标准答案评分（与上一条同一口径）；产物未内藏 syscall 时仍按 `-v2` Neo4j 库反查补全，反查不到即阻断 |
+| `tools/score_graph_product.py` | 引擎 `baseline.json` vs 标准答案评分（与上一条同一口径）；产物未内藏 syscall 时按 `-v2` Neo4j 库反查补全，反查不到即阻断 |
 | `tools/rules_match.py` | 评分公共模块：可能集合规则与端点条件判定，动作名 ↔ syscall 词表（优先读取 `.tsg`） |
-| `tools/triplet_report.py` | 三元组报告边折叠与事件计数刷新辅助模块 |
+| `attack_graph/report_merge.py` | 三元组报告边折叠与事件计数刷新公共模块（报告生成与评分工具共用） |
 | `tools/build_rule_kg_v2.py` | 从 `.tsg` 与 GT 离线构建统一单文件双向规则知识库 `output/rule-kg/v2/knowledge_base.json` |
 | `python -m tools.query_tsg` | 离线 `.tsg` 图查询与 SQLite 导出 CLI（`info`/`find-vertex`/`event`/`edges`/`neighbors`/`export-sqlite`） |
 | `tools/run_all_engine_v2.py` | 批量在 `output/parser-v2/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分 |
@@ -33,7 +33,7 @@ python tools/verify_baseline.py --run-dir output/runs/attack-graph/<运行编号
 
 ## 场景测试标准流程
 
-用户触发测试时，直接在项目虚拟环境下运行对应系统的入口脚本。场景名以 `groundtruth/sysdig/subgraph/<场景全名>.groundtruth.json` 的文件名为准（大小写敏感）；`datasets/sysdig/data/<序号>/` 下的 `.jsonl` 文件名只作历史备份，不得作为 `--scenario` 的取值依据。
+用户触发测试时，直接在项目虚拟环境下运行对应系统的入口脚本。场景名以 `groundtruth/sysdig/subgraph/<场景全名>.groundtruth.json` 的文件名为准（大小写敏感）；`datasets/sysdig/data/<序号>/` 下的 `.jsonl` 文件名只作备份，不得作为 `--scenario` 的取值依据。
 
 **图数据流式构建（默认直出 `.tsg` 单文件索引）：**
 ```bash
@@ -42,7 +42,7 @@ python parser/main.py \
   --scap datasets/sysdig/data/<序号>/capture.scap \
   --scenario <场景全名>
 
-# 可选：兼容导入历史 -v2 Neo4j 库
+# 可选：兼容导入 `-v2` Neo4j 库
 python parser/main.py \
   --scap datasets/sysdig/data/<序号>/capture.scap \
   --scenario <场景全名> \
@@ -50,13 +50,15 @@ python parser/main.py \
   --neo4j-database attack-<场景名小写连字符>-v2
 ```
 
-**`attack_graph` 主线评测（当前主要开发入口，零 Neo4j 运行）**：默认直接读取 `output/parser-v2/<场景全名>.tsg` 与统一单文件双极性规则知识库 `output/rule-kg/v2/knowledge_base.json`（由 `tools/build_rule_kg_v2.py` 离线构建，零留一折；自建场景与外部场景的完整系统都使用 `--kb-mode full`。预检时核对 `kb` 中的规则数，同源场景保留 `kb_in_sample_warning`）；运行时判定参数由 `attack_graph/config/navigator.toml` 控制（默认 `cap_calls = 0` 无上限自收敛）。支持通过 `--replay-trace` 复用已有的 `.trace.jsonl` 批次判定记录对后置剪枝与报告生成阶段做零 LLM 调用回归验证，并在写报告时同目录同步生成 `<输出文件去后缀>.events.json.gz`：
+**`attack_graph` 主线评测（当前主要开发入口，零 Neo4j 运行）**：默认直接读取 `output/parser-v2/<场景全名>.tsg` 与统一单文件双极性规则知识库 `output/rule-kg/v2/knowledge_base.json`（由 `tools/build_rule_kg_v2.py` 离线构建，零留一折；自建场景与外部场景的完整系统都使用 `--kb-mode full`。预检时核对 `kb` 中的规则数，同源场景保留 `kb_in_sample_warning`）。
+  运行时判定参数由 `attack_graph/config/navigator.toml` 控制（默认 `cap_calls = 0` 无上限自收敛）。默认模式下入口在报告落盘后自动触发官方三元组评分（外部数据集传入 `--external-event-scoring` 跳过，由调用方用 `tools/score_report_product.py` 评分）。
+  支持通过 `--replay-trace` 复用已有的 `.trace.jsonl` 批次判定记录对后置精炼（因果补全、碎片过滤、时序剪枝）与报告生成做零 LLM 调用回归验证，并在写报告时同目录同步生成 `<输出文件去后缀>.events.json.gz`：
 ```bash
 # 单场景实时运行（调用大模型，零 Neo4j）
 python attack_graph/main.py --scenario <场景全名> \
   --output output/runs/attack-graph/<运行编号>/<场景全名>.json
 
-# 单场景免调用重放（用于 Stage 5-7 消融验证与伴生事件导出）
+# 单场景免调用重放（用于因果补全、碎片过滤与时序剪枝的消融验证与伴生事件导出）
 python attack_graph/main.py --scenario <场景全名> \
   --replay-trace output/runs/attack-graph/<三元组实时运行编号>/<场景全名>.trace.jsonl \
   --output output/runs/attack-graph/<运行编号>/<场景全名>.json

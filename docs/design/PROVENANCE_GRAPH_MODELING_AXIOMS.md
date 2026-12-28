@@ -1,38 +1,6 @@
 # 溯源图建模物理公理与工程规矩手册 (Provenance Graph Modeling Axioms & Principles)
 
-> **文档定位**：本手册系统化梳理了系统级因果溯源图（System-level Provenance Graph）在跨平台日志解析、图建模、内核状态机维护与图数据库工程落地中的 **三大因果判决元公理与十六项物理工程规矩**。本手册是 TraceSage 全系统（解析器、图模型设计、智能体调查引擎与因果溯源）的最高因果与物理正确性约束准则。
-
----
-
-## 目录
-
-- [总纲：三大因果判决元公理 (Three Meta-Axioms for Causal Decision)](#总纲三大因果判决元公理-three-meta-axioms-for-causal-decision)
-  - [元公理一：直接信息流与控制流传递公理 (Direct Flow Axiom)](#元公理一直接信息流与控制流传递公理-direct-flow-axiom)
-  - [元公理二：因果可达性不灭与拓扑等价公理 (Causal Reachability Preservation Axiom)](#元公理二因果可达性不灭与拓扑等价公理-causal-reachability-preservation-axiom)
-  - [元公理三：依赖爆炸阻断与局部状态收敛公理 (Dependency Explosion Prevention & Locality Axiom)](#元公理三依赖爆炸阻断与局部状态收敛公理-dependency-explosion-prevention--locality-axiom)
-- [第一部分：实体与标识公理 (Entity & Identity)](#第一部分实体与标识公理-entity--identity)
-  - [公理一：进程生命周期复合唯一性公理 (Lifecycle Uniqueness & PID Wraparound)](#公理一进程生命周期复合唯一性公理-lifecycle-uniqueness--pid-wraparound)
-  - [公理二：映像重载裂变原则 (Process Versioning & Split on Execve)](#公理二映像重载裂变原则-process-versioning--split-on-execve)
-  - [公理三：客体文件路径规范化与 Inode 冲突准则 (Canonicalization & Inode Recycling)](#公理三客体文件路径规范化与-inode-冲突准则-canonicalization--inode-recycling)
-  - [公理四：网络连接时空四元组与临时端口准则 (Ephemeral Port Recycling)](#公理四网络连接时空四元组与临时端口准则-ephemeral-port-recycling)
-  - [公理五：多主机环境物理级命名空间隔离公理 (Host Boundary Isolation)](#公理五多主机环境物理级命名空间隔离公理-host-boundary-isolation)
-- [第二部分：因果与关系流动公理 (Causality & Direction)](#第二部分因果与关系流动公理-causality--direction)
-  - [公理六：物理数据与控制载荷流向准则 (Physical Information Flow Direction)](#公理六物理数据与控制载荷流向准则-physical-information-flow-direction)
-  - [公理七：时间偏序单调性公理 (Temporal Monotonicity & Clock Skew)](#公理七时间偏序单调性公理-temporal-monotonicity--clock-skew)
-  - [公理八：系统调用生命周期二阶段与成败准则 (Syscall Enter/Exit Pairing & Return Code)](#公理八系统调用生命周期二阶段与成败准则-syscall-enterexit-pairing--return-code)
-- [第三部分：状态机与句柄生命周期公理 (State Tracking & Handles)](#第三部分状态机与句柄生命周期公理-state-tracking--handles)
-  - [公理九：文件描述符继承与 CLOEXEC 状态准则 (FD Table Inheritance & Cloexec)](#公理九文件描述符继承与-cloexec-状态准则-fd-table-inheritance--cloexec)
-  - [公理十：句柄重定向与别名机制 (Handle Aliasing & dup/dup2/fcntl)](#公理十句柄重定向与别名机制-handle-aliasing--dupdup2fcntl)
-  - [公理十一：隐式因果映射准则 (Implicit Flows: mmap & Shared Memory)](#公理十一隐式因果映射准则-implicit-flows-mmap--shared-memory)
-- [第四部分：规模治理与依赖爆炸减灾公理 (Scale & Dependency Explosion)](#第四部分规模治理与依赖爆炸减灾公理-scale--dependency-explosion)
-  - [公理十二：依赖爆炸扇出抑制公理 (Fan-out Explosion & Execution Partitioning)](#公理十二依赖爆炸扇出抑制公理-fan-out-explosion--execution-partitioning)
-  - [公理十三：边折叠与滑窗聚合准则 (Edge Folding & Consolidation)](#公理十三边折叠与滑窗聚合准则-edge-folding--consolidation)
-  - [公理十四：系统噪音分级降噪与剪枝边界公理 (Noise Reduction & Trade-off)](#公理十四系统噪音分级降噪与剪枝边界公理-noise-reduction--trade-off)
-- [第五部分：图数据库物理工程落地死线 (Graph DB Implementation)](#第五部分图数据库物理工程落地死线-graph-db-implementation)
-  - [公理十五：超级节点严禁公理 (No Attribute-as-Node Anti-pattern)](#公理十五超级节点严禁公理-no-attribute-as-node-anti-pattern)
-  - [公理十六：索引先行与参数化微批提交公理 (Unique Index & UNWIND Batching)](#公理十六索引先行与参数化微批提交公理-unique-index--unwind-batching)
-- [第六部分：全维度设计检查表 (Checklist)](#第六部分全维度设计检查表-checklist)
-- [第七部分：权威参考学术文献 (References)](#第七部分权威参考学术文献-references)
+> **文档定位**：本手册系统化梳理了系统级因果溯源图（System-level Provenance Graph）在跨平台日志解析、图建模、内核状态机维护与图数据库工程落地中的 **三大因果判决元公理与十六项物理工程规矩**。本手册是 TraceSage 全系统（解析器、图模型设计、智能体调查引擎与因果溯源）的最高因果与物理正确性约束准则。｜ **权威级别**：L2 设计（建模公理与理由）。｜ **何时读**：判断某条建模是否有物理依据时按需读。
 
 ---
 
@@ -41,28 +9,10 @@
 在面对每秒数万条操作系统底层系统调用事件流时，为了让系统拥有一套客观、可复现、不可动摇的建边判决标准，TraceSage 确立了**三大因果判决元公理**。任何事件在进入图数据库之前，必须依次通过这三道安检门的判定：
 
 ```text
-       操作系统产生 CDM 56 类事件流 (每秒数万条系统调用)
-                               │
-                               ▼
-       ┌───────────────────────────────────────────────┐
-       │ 第一道安检门：直接流传递公理 (有无实质搬运？) │
-       └───────────────────────┬───────────────────────┘
-                               │ 只有直接搬运数据或交接控制权，才具准入资格
-                               ▼
-       ┌───────────────────────────────────────────────┐
-       │ 第二道安检门：因果可达不灭公理 (删它断不断案？)│
-       └───────────────────────┬───────────────────────┘
-                               │ 确保攻击证据链绝对完整，去除前置冗余连线
-                               ▼
-       ┌───────────────────────────────────────────────┐
-       │ 第三道安检门：依赖爆炸阻断公理 (防不防图撑爆？)│
-       └───────────────────────┬───────────────────────┘
-                               │ 内部状态变属性，高频探测直接过滤
-                               ▼
-           ┌───────────────────┴───────────────────┐
-           ▼                                       ▼
-     【28 类核心因果边】                     【28 类非边特殊处理】
-  (在 Neo4j 中建立物理边)                 (内存句柄维护/节点属性打标/过滤)
+CDM 56 类事件流 → 元公理一 直接流传递（有无实质搬运？）
+              → 元公理二 因果可达不灭（删它断不断案？）
+              → 元公理三 依赖爆炸阻断（防不防图撑爆？）
+              → 28 类核心因果边（建物理边） / 28 类非边特殊处理（句柄维护、属性打标、过滤）
 ```
 
 ### 元公理一：直接信息流与控制流传递公理 (Direct Flow Axiom —— 边的准入资格)
@@ -144,22 +94,7 @@
 
 #### 3. 严格工程规矩与拓扑构建
 *   **裂变规矩**：**任何成功的 `execve()` 调用，必须强制终结前序进程状态，裂变为一个新的“进程版本节点”**。
-*   **拓扑结构规范**：
-```
-┌─────────────────────────────────┐
-│ Parent Process (e.g. sshd)      │
-└────────────────┬────────────────┘
-                 │ clone (p2p)
-                 ▼
-┌─────────────────────────────────┐
-│ Child Process V1 (e.g. bash)    │
-└────────────────┬────────────────┘
-                 │ execve (p2p / version split)
-                 ▼
-┌─────────────────────────────────┐
-│ Child Process V2 (e.g. whoami)  │
-└─────────────────────────────────┘
-```
+*   **拓扑结构规范**：`Parent Process (如 sshd) --clone(p2p)--> Child Process V1 (如 bash) --execve(p2p/版本分裂)--> Child Process V2 (如 whoami)`。
 *   **主键递增机制**：裂变出的新节点，其 UID 采用 `Hash(host_id || pid || exec_time_nanos)`，或在原主键后追加版本序号 `_v2`。
 
 ---
@@ -324,19 +259,7 @@ $$t(e_1) \le t(e_2) \le t(e_3)$$
 *   **ShadeWatcher 的严重缺陷复现**：ShadeWatcher 在其代码中处理不了 `close` 与内存映射的冲突，直接注销了 `SyscallClose()`。导致子进程长期运行中，所有的 FD 只增不减，旧的 FD 映射覆盖新的客体，使得后续成千上万个无关事件全都连到了最初打开的文件上，发生毁灭性的状态串线。
 
 #### 3. 严格工程规矩（状态机三层表设计）
-解析器内部必须实现与操作系统内核一致的句柄生命周期状态机：
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    解析器进程-句柄核心状态表                    │
-├─────────────────┬────────┬──────────────────────────────────────┤
-│ 进程标识 (PID)  │ 句柄号 │ 映射指向的真实客体及属性             │
-├─────────────────┼────────┼──────────────────────────────────────┤
-│ PID: 1001       │ FD: 0  │ /dev/pts/1 (标准输入)                │
-│ PID: 1001       │ FD: 1  │ /var/log/app.log (标准输出)          │
-│ PID: 1001       │ FD: 3  │ /etc/shadow (Flags: O_RDONLY|CLOEXEC)│
-│ PID: 1001       │ FD: 4  │ Socket(192.168.1.5:80 -> 1.1.1.1:443)│
-└─────────────────┴────────┴──────────────────────────────────────┘
-```
+解析器内部必须实现与操作系统内核一致的句柄生命周期状态机：按 `进程标识 (PID) × 句柄号` 记录映射的真实客体及属性，例如 `PID:1001 | FD:3 -> /etc/shadow (O_RDONLY|CLOEXEC)`、`FD:4 -> Socket(192.168.1.5:80 -> 1.1.1.1:443)`。
 *   **生命周期规矩**：
     1.  `open/accept/socket` 成功返回 $\implies$ 在对应 PID 的句柄表中登记 `FD -> Object`；
     2.  `fork/clone` 成功 $\implies$ 将父进程整张句柄表深拷贝至子进程；
@@ -424,17 +347,7 @@ $$t(e_1) \le t(e_2) \le t(e_3)$$
     *   定义聚合等价三元组：当且仅当两条边满足以下条件时，予以合并：
         $$\text{Source\_UID}_1 == \text{Source\_UID}_2 \quad \land \quad \text{Target\_UID}_1 == \text{Target\_UID}_2 \quad \land \quad \text{Relation}_1 == \text{Relation}_2$$
     *   **时间窗口阈值（Threshold）**：在固定滑动窗口内（通常取 **5 秒** 或 **单次文件打开至关闭的生命周期会话** 内），所有的细碎系统调用强制合并为一条复合边。
-*   **聚合边全量属性结构规范**：
-```json
-{
-  "relation": "write",
-  "count": 2560,
-  "start_time": 1718000000.000001,
-  "end_time": 1718000001.005432,
-  "total_bytes": 10485760
-}
-```
-*   既保留了真实的吞吐数据和时间范围，又将边数量减少了 99.9%。
+*   **聚合边全量属性**：`relation`、`count`、`start_time`、`end_time`、`total_bytes`；既保留真实吞吐数据与时间范围，又把边数量减少 99.9%。
 
 ---
 
