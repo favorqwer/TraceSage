@@ -78,9 +78,9 @@ TraceSage/
 │   ├── agents/               # L1 契约：图模型、测试手册、评分口径
 │   ├── design/               # L2 设计依据：公理、流程讲解、实验计划、问题清单、边界清单
 │   ├── reference/            # 外部手册：Sysdig 使用与速查（按需查）
-│   ├── 研究点一EI投稿清单与路线.md  # 个人投稿规划（非工程文档，默认不读）
 │   └── papers/               # 外部参考论文 PDF 与阅读摘要（不入 Git）
-├── output/                   # 产出结果：parser-v2/（.tsg）、rule-kg/（v2 规则库）、attack-graph-baseline/、engine-baseline/、provenance-baseline/（历史冻结）、runs/（当次运行，不得当基线）、archives/（归档）
+├── paper/                    # 论文写作、文献索引、实验依据与投稿材料
+├── output/                   # 产出结果：parser-v2/（.tsg）、rule-kg/（v2 规则库）、attack-graph-baseline/、provenance-baseline/（历史冻结）、experiment-runs/final-v1/（论文实验统一目录：主实验、消融、depimpact-baseline、depcomm-baseline）、runs/（当次运行，不得当基线）、archives/（归档）
 ├── tmp/                      # 临时文件与诊断数据区（随时可清）
 ├── tools/                    # 现役评测、构库、图查询与校验工具
 ├── parser/                   # SCAP/CDM 流式解析并构建 .tsg 溯源图索引（可选 --sink neo4j 兼容 Neo4j）
@@ -99,7 +99,7 @@ TraceSage/
 
 ### 基线产物归属
 
-- 正式基线：当前开发主线 `attack_graph` 写 `output/attack-graph-baseline/`；调查引擎写 `output/engine-baseline/<场景名>/`；历史冻结基线只读保留在 `output/provenance-baseline/`。
+- 正式基线：当前开发主线 `attack_graph` 写 `output/attack-graph-baseline/`；对比实验基线 DEPIMPACT 写 `output/experiment-runs/final-v1/depimpact-baseline/<场景名>/`，DEPCOMM 写 `output/experiment-runs/final-v1/depcomm-baseline/<场景名>/`；历史冻结基线只读保留在 `output/provenance-baseline/`。
 - 研究点一每次跑完主实验或消融，立即在结果文件和给用户的汇报里并列记录同场景原正式基线、本次实测和差值，至少包括召回率、查准率、命中数、报告三元组数、模型请求、token 与耗时。消融同时给出组间对比。基线缺失或口径不一致时明确注明。
 - 当次运行与测试产物：统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`），均不得当作正式基线，也不得覆盖既有基线。
 - `tools/run_all_engine_v2.py` 必须显式传入当次运行的 `--output-root`；直接调用 `experiments/DEPIMPACT/baseline/run-baseline.sh` 做当次测试时必须显式传输出目录（默认目录指向正式基线）。落盘文件构成（`baseline.json`、`groundtruth-eval.txt`、`OVERVIEW.md`）与汇总口径见 `docs/agents/evaluation-protocol.md`。
@@ -123,4 +123,4 @@ TraceSage/
 | `docs/reference/Sysdig-User-Guide.md` | 参考 | Sysdig 完整使用手册 | 查 sysdig 命令行、字段与输出格式 |
 | `docs/reference/Sysdig-Quick-Reference-Guide.md` | 参考 | Sysdig 命令与选项速查 | 只需要查某个参数时 |
 | `docs/reference/excluded-papers.csv` | 参考 | 已排除的参考论文清单 | 核对某篇论文是否已排除时 |
-| `docs/研究点一EI投稿清单与路线.md` | 非工程 | 个人 EI 投稿规划 | 默认不读 |
+| `paper/research_1/08_投稿材料/投稿规划/研究点一投稿计划.md` | 非工程 | 研究点一五轮投稿计划及录用依据 | 默认不读 |

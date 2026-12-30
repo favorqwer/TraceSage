@@ -28,6 +28,25 @@ python3 -m unittest discover -s experiments/DEPCOMM/tests -p "test_*.py" -v
 # 2. 单场景测试
 python3 experiments/DEPCOMM/run_all.py --scenario 8_FTP_WeakCreds_WebShell_Exfiltration --out-dir output/runs/depcomm/test_s8
 
-# 3. 全 10 场景批量评测与汇总
+# 3. 全 10 场景批量评测与汇总（仅 Sysdig）
 python3 experiments/DEPCOMM/run_all.py --out-dir output/runs/depcomm/tsg_v2_gensim
+
+# 4. 正式对比基线：19 场（Sysdig 10 + DARPA E3 5 + DARPA E5 4），默认写 final-v1/depcomm-baseline
+python3 experiments/DEPCOMM/run_final_baseline.py
 ```
+
+## 四、正式基线（final-v1，19 场）
+
+- 位置：`output/experiment-runs/final-v1/depcomm-baseline/<场景>/`，每场含
+  `mode_a_poi_connected/`、`mode_b_infopaths_top3/`、`meta/`、`run.json`、
+  `score.json`（口径 A）、`score_mode_b.json`（口径 B）、`eval_mode_a.txt`、`eval_mode_b.txt`；
+  根目录 `summary.json` 与 `OVERVIEW.md`。
+- 基线参数（与 `DepcommConfig` 默认值一致）：`walk_length=200`、`walks_per_process=4`、
+  `dim=20`、`window=20`、`lambda_ratio=0.8`、`max_clusters=30`、`top_n_infopaths=3`、`seed=42`。
+- 重跑命令：`python experiments/DEPCOMM/run_final_baseline.py`（`--out-dir` 可改输出目录，
+  `--only` 可只跑指定场景）。
+- 结果（口径 A，triplet-v1 微平均）：合计 736/924（79.65%），查准 14221/134261（10.59%）；
+  Sysdig 680/825（82.42%）、DARPA E3 21/50（42.00%）、DARPA E5 35/49（71.43%）。
+  口径 B 合计 78/924（8.44%），查准 74/2095（3.53%）。
+- 旧归档 `output/archives/experiment-archives/` 中的 DEPCOMM 产物与旧对比汇总已删除，
+  不再引用。

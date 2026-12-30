@@ -146,7 +146,7 @@ def main() -> int:
     ap.add_argument("--scenario", default=None, help="Run a single scenario (default: all 10)")
     ap.add_argument("--out-dir", required=True, help="Output directory (e.g. output/runs/depcomm/run1)")
     ap.add_argument("--walk-length", type=int, default=200)
-    ap.add_argument("--walks-per-process", type=int, default=8)
+    ap.add_argument("--walks-per-process", type=int, default=4)
     ap.add_argument("--dim", type=int, default=20)
     ap.add_argument("--window", type=int, default=20)
     ap.add_argument("--max-clusters", type=int, default=30)

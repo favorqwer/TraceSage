@@ -80,6 +80,18 @@ import util.GraphOperations;
  * 由 TSGTraversal 兼容层映射到 TSG2 顶点键与边属性（自动剥离 /32、/128 后缀）。
  *
  * 入口数默认 5，可用 `--entry-limit N` 覆盖。
+ *
+ * 入口选择为仓库适配版，不是论文 4.3.2 原样（论文的“网络入口无入边”在当前
+ * `.tsg` 图上所有网络节点都有进程到网络边，候选恒为 0；“文件入口只排系统库”
+ * 会让 /proc 等只读文件进入候选）：
+ * - 网络节点全部作为入口候选，并按目的端点聚合（同目的 IP:端口只取一个代表，
+ *   前向扩展时使用整组成员）；
+ * - 文件节点要求无入边且不在系统路径（/proc、/sys、/dev、系统库与二进制目录、
+ *   /etc、/run、/var/run、/snap、/usr/share、pipe 哨兵、bashrc/profile 等）；
+ * - 进程节点要求入边全部来自系统库且非空；
+ * - 按网络、文件、进程三类均分配额后顺延取总数 5 个，按节点声誉降序排序
+ *   （权重 [1,0]，时间项未启用）。
+ *
  * final_edges 内嵌 `syscall/starttime/endtime`（秒，浮点），使产物自足、
  * 评分（tools/score_graph_product.py）无需回库。
  */
@@ -111,7 +123,7 @@ public class BaselineRunner {
             + "[--entry-limit N]（POI 无默认值，必须显式给）");
       }
       String dbName = args[0];
-      String outDirArg = args.length > 1 ? args[1] : "output/engine-baseline/" + dbName;
+      String outDirArg = args.length > 1 ? args[1] : "output/experiment-runs/final-v1/depimpact-baseline/" + dbName;
 
       // POI 参数（见类注释；无默认值）。
       for (int i = 2; i < args.length; i++) {
@@ -199,7 +211,8 @@ public class BaselineRunner {
       propagate.initialReputation(Main.highRP, new String[0], new String[0]);
       propagate.PageRankIteration(Main.detection);
 
-      // Step 4: entry candidates WHERE count(in(n))=0 ORDER BY n.rel DESC LIMIT 5
+      // Step 4: entry candidates（仓库适配规则，见类注释与 README：网络全部候选并按目的端点聚合，
+      // 文件无入边且排除系统路径，进程入边全来自系统库；按三类配额取总数 entryLimit，按声誉降序）
       Expression countExpression = new Expression("count(in(n))=0");
       CandidateLsts candidates = getEntryLstByCountExpr(bCpr, countExpression);
       Map<EntityNode, BigDecimal> entryTimes = findEarliestCausalEntryTimes(bCpr);

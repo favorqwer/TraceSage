@@ -33,7 +33,7 @@ from plainllm.settings import load_config  # noqa: E402
 SCORE_TOOL = ROOT / "tools" / "score_report_product.py"
 GT_DIR = ROOT / "groundtruth" / "sysdig" / "subgraph"
 PROVENANCE_SUMMARY = ROOT / "output" / "provenance-baseline" / "summary_v2.json"
-ENGINE_DIR = ROOT / "output" / "engine-baseline"
+ENGINE_DIR = ROOT / "output" / "experiment-runs" / "final-v1" / "depimpact-baseline"
 
 def _order(name: str) -> tuple[int, str]:
     prefix = name.split("_", 1)[0]
@@ -145,13 +145,14 @@ def load_engine(engine_dir: Path) -> dict[str, dict[str, Any]]:
     if not engine_dir.exists():
         return out
     for scenario_dir in sorted(engine_dir.iterdir()):
-        eval_path = scenario_dir / "metrics.json"
+        eval_path = scenario_dir / "score.json"
         if not scenario_dir.is_dir() or not eval_path.exists():
             continue
         data = _read_json(eval_path)
-        if data.get("scoring_protocol") != PROTOCOL:
+        totals = data.get("totals", data)
+        if totals.get("scoring_protocol", data.get("scoring_protocol")) != PROTOCOL:
             raise ValueError(f"引擎评分协议不兼容：{eval_path}")
-        out[scenario_dir.name] = data["totals"]
+        out[scenario_dir.name] = totals
     return out
 
 
@@ -193,7 +194,7 @@ def write_overview(
         "4. **评定只看边**：模型自报的阶段名、理由、入口判断都不参与评分。",
         "5. **成败口径**：图上 `result < 0` 判 failure、`result ≥ 0` 判 success，与既有基线同一规则。",
         "6. **不承诺零波动**：每场景只跑一次，服务端即使在温度 0 下仍可能非确定；未测重复运行波动。",
-        "7. **产物归属**：本目录是当次运行产物，不覆盖 `output/engine-baseline/` 与 `output/provenance-baseline/`。",
+        "7. **产物归属**：本目录是当次运行产物，不覆盖 `output/experiment-runs/final-v1/depimpact-baseline/` 与 `output/provenance-baseline/`。",
         "",
         "## 三方合并平均",
         "",
@@ -305,7 +306,7 @@ def write_overview(
         f"- 纯 LLM 报告：`{out_path.parent}/<场景>/report.json`；调用日志：同目录 `calls.jsonl`；"
         "输入指纹与代码/提示词哈希：同目录 `manifest.json`。",
         f"- provenance 数字取自 `{PROVENANCE_SUMMARY.relative_to(ROOT)}`；"
-        f"engine 数字取自 `{ENGINE_DIR.relative_to(ROOT)}/<场景>/metrics.json`。",
+        f"engine 数字取自 `{ENGINE_DIR.relative_to(ROOT)}/<场景>/score.json`。",
         "",
     ]
 

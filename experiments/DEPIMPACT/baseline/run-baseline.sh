@@ -5,7 +5,7 @@
 #   bash experiments/DEPIMPACT/baseline/run-baseline.sh <scenarioName> [outDir] [--tsg <path>] [poi options...]
 #   scenarioName is required (e.g. 1_Web_Exploit_Ransomware; names in
 #   attack_graph/config/scenarios.json) and is written into meta.scenario.
-#   outDir defaults to output/engine-baseline/<scenarioName> (relative to the repo root).
+#   outDir defaults to output/experiment-runs/final-v1/depimpact-baseline/<scenarioName> (relative to the repo root).
 #   If --tsg is omitted, TSGTraversal automatically resolves output/parser-v2/<scenarioName>.tsg.
 #   POI options are required (no default) and are forwarded to baseline.BaselineRunner:
 #   --poi-endpoints ep --poi-optype v, --poi-file path --poi-optype v, or
@@ -17,7 +17,7 @@ PROGQL_DIR="$(cd "$BASELINE_DIR/.." && pwd)"
 ROOT_DIR="$(cd "$PROGQL_DIR/../.." && pwd)"
 
 DB_NAME="${1:?用法: run-baseline.sh <场景名> [outDir] [--tsg <路径>] [POI 参数...]（POI 无默认值）}"
-OUT_DIR_ARG="${2:-output/engine-baseline/${DB_NAME}}"
+OUT_DIR_ARG="${2:-output/experiment-runs/final-v1/depimpact-baseline/${DB_NAME}}"
 shift 2 2>/dev/null || shift $#
 POI_ARGS=("$@")
 if [[ "$OUT_DIR_ARG" != /* && "$OUT_DIR_ARG" != [A-Za-z]:* ]]; then

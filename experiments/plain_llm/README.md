@@ -8,7 +8,7 @@
 |---|---|
 | attack_graph（当前主线正式基线，零 Neo4j） | `output/attack-graph-baseline/` |
 | provenance（历史冻结基线） | `output/provenance-baseline/` |
-| engine（DEPIMPACT 纯图遍历，直读 `output/parser-v2/*.tsg`，零 Neo4j） | `output/engine-baseline/` |
+| engine（DEPIMPACT 纯图遍历，直读 `output/parser-v2/*.tsg`，零 Neo4j） | `output/experiment-runs/final-v1/depimpact-baseline/` |
 | 纯 LLM（本目录，读取 `-v2` Neo4j） | `output/runs/plain-llm/` |
 
 提示词口径参考 `E:\Work\ProGQL` 的 LLM 用法：边以 `[类型|标识] --动作--> [类型|标识]` 文本给出，模型只回答"删/留"，温度 0，严格 JSON，按 200 条一批。**没有**移植 ProGQL 的查询引擎、入口预排序、子图切分和语义修复 Agent——这些属于额外机制，不属于"最普通的 LLM 用法"。
@@ -21,7 +21,7 @@
 4. **无其他机制**：没有规则库、embedding、图遍历、时间窗、白名单、按场景调整的阈值；十场景共用同一套提示词（`prompts/`）。
 5. **评定只看边**：模型自报的 stage、why、入口判断都不参与评分；评分只看 `edges` 的 `(src, syscall, dst)`。
 6. **模型与温度**：默认沿用仓库根目录 `.env` 的 `OPENAI_MODEL`（当前 `deepseek-v4.1-flash`，与 provenance 基线同一模型），温度 0。
-7. **产物归属**：本目录只写 `output/runs/plain-llm/`，不覆盖 `output/engine-baseline/` 与 `output/provenance-baseline/`。
+7. **产物归属**：本目录只写 `output/runs/plain-llm/`，不覆盖 `output/experiment-runs/final-v1/depimpact-baseline/` 与 `output/provenance-baseline/`。
 
 ## 端点注意事项
 

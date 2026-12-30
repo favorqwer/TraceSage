@@ -12,7 +12,9 @@
 | `attack_graph/report_merge.py` | 三元组报告边折叠与事件计数刷新公共模块（报告生成与评分工具共用） |
 | `tools/build_rule_kg_v2.py` | 从 `.tsg` 与 GT 离线构建统一单文件双向规则知识库 `output/rule-kg/v2/knowledge_base.json` |
 | `python -m tools.query_tsg` | 离线 `.tsg` 图查询与 SQLite 导出 CLI（`info`/`find-vertex`/`event`/`edges`/`neighbors`/`export-sqlite`） |
-| `tools/run_all_engine_v2.py` | 批量在 `output/parser-v2/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分 |
+| `tools/run_all_engine_v2.py` | 批量在 `output/parser-v2/*.tsg`（零 Neo4j）上跑 DEPIMPACT 调查引擎并自动评分（仅 Sysdig 10 场） |
+| `experiments/DEPIMPACT/run_final_baseline.py` | DEPIMPACT 对比基线 19 场（Sysdig 10 + DARPA E3 5 + DARPA E5 4），默认写 `output/experiment-runs/final-v1/depimpact-baseline/` 并评分 |
+| `experiments/DEPCOMM/run_final_baseline.py` | DEPCOMM 对比基线 19 场（同上范围），默认写 `output/experiment-runs/final-v1/depcomm-baseline/`，输出口径 A/B 评分 |
 | `tools/preflight_triplet.py` | 检查十场景本地输入、引擎依赖和只读数据库连接，模型调用 0 次 |
 | `tools/run_triplet_validation.py` | 在独立目录重建三套系统的三元组结果，并验证研究点二的单事件回配与因果图 |
 | `tools/verify_baseline.py` | 校验三元组重建结果的场景、计数和输入输出指纹 |
@@ -85,6 +87,13 @@ bash experiments/DEPIMPACT/baseline/run-baseline.sh \
   <POI 参数...>
 ```
 POI 参数没有默认值，从 `attack_graph/config/scenarios.json` 的 `poi` 字段展开。场景 1 用 `--poi-file /srv/data/README_RESTORE.txt --poi-optype write`；场景 2 用 `--poi-endpoints 100.116.135.31:45794->100.86.108.4:22 --poi-optype write`。
+
+**对比基线重跑（写 `output/experiment-runs/final-v1/`，不是当次运行）：**
+```bash
+python experiments/DEPIMPACT/run_final_baseline.py    # 19 场，写 depimpact-baseline/
+python experiments/DEPCOMM/run_final_baseline.py      # 19 场，写 depcomm-baseline/（需 numpy、gensim，用 Python 3.12）
+```
+两个脚本都支持 `--only <场景名>`、`--out-dir <目录>`；已有 `score.json` 的场景会跳过。
 
 **评测（按产物类型选脚本，两者口径相同但输入 schema 不同）：**
 

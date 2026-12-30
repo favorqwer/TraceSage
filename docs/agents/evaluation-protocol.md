@@ -8,7 +8,7 @@
   固化内容：10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`。
   在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
 - 历史冻结基线归档保留在 `output/provenance-baseline/`：包含 10 份压缩报告、`summary_v2.json`、代码指纹、`tested-source.zip` 与 `OVERVIEW.md`，作为历史对照组只读留档，严禁擅自覆盖。
-- 调查引擎（DEPIMPACT，位于 `experiments/DEPIMPACT`）的基线一律写 `output/engine-baseline/<场景名>/`：`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 对同一份产物的完整评分输出；汇总与口径写在 `output/engine-baseline/OVERVIEW.md`。
+- 对比实验基线统一写 `output/experiment-runs/final-v1/` 下的对应子目录：DEPIMPACT 写 `depimpact-baseline/<场景名>/`（`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 完整评分输出，`score.json` 是同一份产物的机器可读评分）；DEPCOMM 写 `depcomm-baseline/<场景名>/`（`mode_a_poi_connected/`、`mode_b_infopaths_top3/`、`meta/`、`run.json`，`score.json` 为口径 A、`score_mode_b.json` 为口径 B）。汇总写在各目录 `summary.json` 与 `output/experiment-runs/final-v1/README.md`。DEPIMPACT 入口规则为仓库适配版（非论文 4.3.2 原样），偏离项见 `experiments/DEPIMPACT/baseline/README.md`；`output/engine-baseline/` 旧 Neo4j 产物已删除。
 - 当次运行时测试与消融产物统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`）；这些目录不得当作正式基线。
 - 引擎批跑必须向 `tools/run_all_engine_v2.py` 显式传入 `--output-root`；当次评测使用独立目录。
 - 历史基线的输入与代码指纹使用当次运行记录的路径。复核历史归档时，在对应代码版本和归档所记录的路径下核对文件内容，新运行使用当前目录和重新生成的指纹。
@@ -19,10 +19,12 @@
   - 召回 = Σ命中步骤 / Σ标注步骤；每个必须条目算 1 步，每条可能集合规则算 1 步。
   - 查准 = Σ命中三元组数 / Σ报告去重三元组数。三元组为 `(源, 系统调用, 目标)`。同一关系的多次发生及不同成败合并计数，命中必标条目或任一评测规则可计一次。
   - 成败用于单事件事实核验。评分忽略必标条目和评测规则的成败条件。数值条件在同一条单事件记录上核对。缺失所需属性的记录不能确认命中，并在评分中披露。
+  - 报告边源或目标内容为 `<NA>` 时，使用该边唯一身份键（`src_identities` / `dst_identities`，如进程实例编号）参与三元组比对；多身份或无身份时保持原值。
+  - 文件路径端点先剥离 overlay `.(...)` 段与末尾重复自身路径的 `(path)` 段再比对；`(deleted)` 等括号内容与前面不同的写法保持原值。
   - 机器可读结果以 `scoring_protocol: triplet-v1` 标记。
 - 合并值必须与逐场景表同时给出，并披露三项分布：最小值、中位数、最大值；以及合并分母中各场景的占比（避免合并值被单一大输出场景主导而不被发现）。
 - 禁止用调和平均当总成绩（它只反映最差场景的严重度，不是任何量的估计）；需要表达严重度时直接报最差场景。
-- 召回与查准的分母不同，禁止合成单一的 F1 或「综合分」。
+- 召回与查准的分母不同，不得用单一的 F1 或「综合分」替代分开报；论文表格如确需补充 F1，只能按 `2 × 召回 × 查准 / (召回 + 查准)` 由微平均召回、查准计算，并注明仅作辅助展示。
 - 两套系统对比时，两侧必须使用同一汇总口径与同一分母，并额外给出逐场景配对差值（新方法减基线），不得只比合并值。
 
 ## DARPA E3/E5 召回与查准
@@ -41,9 +43,9 @@ python tools/score_graph_product.py <baseline.json> --gt groundtruth/darpa-e5/<�
 
 - 召回按步骤：必标条目（含 POI）与规则各算 1 步；POI 固定计入分母，只有输出边携带
   原始 POI 事件编号才算命中。查准按 `(源, 系统调用, 目标)` 去重三元组。
-- 归档对比产物在 `output/archives/experiment-archives/darpa-e{3,5}/triplet-v1/`；
-  `output/archives/e3e5-gt-freeze-verification.json` 记录 9 份 GT 与 32 组归档报告（E3 5×4、E5 4×3）
-  的重评结果，32/32 与归档分数逐字段一致。
+- 归档对比产物仅保留 tracesage 旧归档在 `output/archives/experiment-archives/darpa-e{3,5}/triplet-v1/`；
+  DEPIMPACT/DEPCOMM 对比基线已迁至 `output/experiment-runs/final-v1/{depimpact-baseline,depcomm-baseline}/`（旧归档方法产物已删除）。
+  `output/archives/e3e5-gt-freeze-verification.json` 记录 9 份 GT 与 32 组历史归档报告（E3 5×4、E5 4×3，含已删除的旧方法报告）的重评结果，为历史验证记录。
 - 原始标注与审计证据留档在 `output/archives/darpa-e{3,5}-final-evidence/raw-groundtruth/`。
 
 ## 研究点二路径级双阶段评测口径
