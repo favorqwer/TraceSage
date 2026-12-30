@@ -36,6 +36,7 @@ baseline.json 的 final_edges 键是 "host|srcId|dstId|eventId"（数字 id 空�
 
 import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -59,19 +60,40 @@ def load_env(path=ROOT / ".env"):
     return env
 
 
+_OVERLAY_REDIRECT = re.compile(r"/\.\([^)]*\)")
+_DUP_PAREN = re.compile(r"^(.+)\(\1\)$")
+
+
+def _strip_overlay_redirect(path):
+    """去掉 overlay 路径中的 .(...) 段，仅用于评分端点归一化。"""
+    return _OVERLAY_REDIRECT.sub("", path) if isinstance(path, str) else path
+
+
+def _strip_duplicate_paren(path):
+    """去掉路径尾部重复自身路径的 (path) 段，仅用于评分端点归一化。"""
+    if not isinstance(path, str):
+        return path
+    m = _DUP_PAREN.match(path)
+    return m.group(1) if m else path
+
+
+def _normalize_scored_path(path):
+    return _strip_duplicate_paren(_strip_overlay_redirect(path))
+
+
 def strip_endpoint_key(k):
     """顶点键 -> 内容：p:/f: 取第 2 个冒号之后，n: 取端点串。
 
     容器内文件的内容在图里写成 `容器ID|路径`，标准答案则是纯路径；两侧都过 `path_part`
-    才能对上（只按路径比，不看容器）。
+    才能对上（只按路径比，不看容器）。文件路径再剥离 overlay `.(...)` 段与重复自身路径的 `(path)` 段。
     """
     if not isinstance(k, str):
         return k
     if k.startswith(("p:", "f:")) and k.count(":") >= 2:
-        return path_part(k.split(":", 2)[2])
+        return _normalize_scored_path(path_part(k.split(":", 2)[2]))
     if k.startswith("n:") and k.count(":") >= 2:
         return k.split(":", 2)[2]
-    return path_part(k)
+    return _normalize_scored_path(path_part(k))
 
 def load_gt(path, *, include_event_requirements=False):
     gt = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -254,7 +276,7 @@ def report(title, triples, gt_triples, rules=(), kinds=None, instances=None, poi
     if met["must_misses"]:
         print("未召回的必须条目:")
         for miss in met["must_misses"]:
-            src, syscall, dst, phase = miss
+            src, syscall, dst, phase = miss[:4]
             print(f"  [{phase}] {src} --{syscall}--> {dst}")
     if met["rule_misses"]:
         print(f"未命中的规则: {', '.join(met['rule_misses'])}")

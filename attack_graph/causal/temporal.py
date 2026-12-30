@@ -1,4 +1,4 @@
-"""双向因果连通分量时序剪枝与同进程前后事件保护（纯内存零数据库查询）。"""
+"""双向因果连通分量时序剪枝、同进程前后事件保护与同连接接入保护（纯内存零数据库查询）。"""
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
@@ -566,8 +566,17 @@ def _is_unexcluded_causal(
     other = ev["dst"] if ev["rel"] in ("ProcessToFile", "ProcessToNetwork", "ProcessToProcess") else ev["src"]
     if ev["id"] in visited:
         return (pnode in comp_procs) or (ev["dst"] in comp_procs) or (other in comp_pipes)
+    sysc = str(edge.get("syscall") or "")
+    if (
+        ev["rel"] == "ProcessToProcess"
+        and ev["dst"] in comp_procs
+        and (
+            ev.get("action") in ("exec", "clone", "fork", "vfork")
+            or sysc in ("execve", "execveat", "clone", "fork", "vfork")
+        )
+    ):
+        return True
     if pnode in comp_procs and pnode not in pkg_nodes:
-        sysc = str(edge.get("syscall") or "")
         if ev["rel"] == "ProcessToProcess" and (
             ev.get("action") in ("exec", "clone", "fork", "vfork")
             or sysc in ("execve", "execveat", "clone", "fork", "vfork")
@@ -591,6 +600,38 @@ def _is_unexcluded_causal(
     ):
         return True
     return False
+
+
+def _restore_session_accepts(
+    confirmed: Iterable[dict],
+    kept_pending: list[dict],
+    removed: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """同连接已有保留收发边时，保留其待复核 accept 边（接入是该连接全部收发的前置事件）。"""
+    active_endpoints = {
+        str(side)
+        for edge in list(confirmed) + kept_pending
+        for side in (edge.get("src"), edge.get("dst"))
+        if "->" in str(side or "")
+    }
+    restored, remaining = [], []
+    for edge in removed:
+        endpoint = next(
+            (str(side) for side in (edge.get("src"), edge.get("dst")) if "->" in str(side or "")),
+            "",
+        )
+        if str(edge.get("syscall") or "") in ("accept", "accept4") and endpoint in active_endpoints:
+            kept = {
+                **edge,
+                "origin": "kept",
+                "reason": "时序剪枝：同一连接已有保留的收发边，保留接入事件",
+            }
+            kept.pop("prune_stage", None)
+            kept.pop("previous_reason", None)
+            restored.append(kept)
+        else:
+            remaining.append(edge)
+    return restored, remaining
 
 
 def run_bidirectional(
@@ -676,6 +717,11 @@ def run_bidirectional(
                 restored.pop("prune_stage", None)
                 kept_unex.append(restored)
 
+    restored_accepts, rem_unex = _restore_session_accepts(
+        kept_conf_map.values(), kept_unex, rem_unex
+    )
+    kept_unex.extend(restored_accepts)
+
     removed = rem_conf + rem_unex
     protected_total = len(protected_conf) + len(protected_unex)
     stats = {
@@ -684,6 +730,7 @@ def run_bidirectional(
         "removed_confirmed_edges": len(rem_conf),
         "removed_pending_edges": len(rem_unex),
         "protected_edges": protected_total,
+        "restored_session_accepts": len(restored_accepts),
         "matched_events": len(events),
         "reachable_events": len(visited),
         "alert_events": len(anchors),

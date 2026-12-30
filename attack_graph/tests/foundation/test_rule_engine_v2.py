@@ -663,6 +663,37 @@ class UnifiedKBAndControlPlaneTests(unittest.TestCase):
             self.assertIn((e_cross_w["src"], "write", e_cross_w["dst"]), kept_keys)
             self.assertIn((e_self_w["src"], "write", e_self_w["dst"]), pruned_keys)
 
+    def test_residual_keeps_bind_listen_when_same_endpoint_has_retained_session(self) -> None:
+        """同监听端点已有保留会话连接时保留 bind/listen；无会话端点仍按残余边排除。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            kb_path = self._write_temp_kb(tmp)
+            ctrl = NeuroSymbolicRuleController(enabled=True, kb_path=kb_path, kb_mode="universal", scenario="s8")
+            e_accept = _edge(
+                "100.74.213.15:58874->100.86.108.4:30055", "accept", "/usr/sbin/vsftpd",
+                "Network", "Process", rels=["n2p"], decision_source="llm_all",
+            )
+            e_bind = _edge(
+                "/usr/sbin/vsftpd", "bind", "::ffff:100.86.108.4:30055",
+                "Process", "Network", rels=["p2n"], decision_source="unexcluded_kept",
+            )
+            e_listen = _edge(
+                "/usr/sbin/vsftpd", "listen", "::ffff:100.86.108.4:30055",
+                "Process", "Network", rels=["p2n"], decision_source="unexcluded_kept",
+            )
+            e_other = _edge(
+                "/usr/sbin/vsftpd", "bind", "::ffff:100.86.108.4:40000",
+                "Process", "Network", rels=["p2n"], decision_source="unexcluded_kept",
+            )
+            pool = [e_accept, e_bind, e_listen, e_other]
+            ctrl.analyze_pool(pool, set())
+            confirmed = {(e_accept["src"], e_accept["syscall"], e_accept["dst"]): e_accept}
+            kept, pruned = ctrl.adjudicate_residual_unconfirmed([e_bind, e_listen, e_other], confirmed)
+            kept_keys = {(e["src"], e["syscall"], e["dst"]) for e in kept}
+            pruned_keys = {(e["src"], e["syscall"], e["dst"]) for e in pruned}
+            self.assertIn((e_bind["src"], "bind", e_bind["dst"]), kept_keys)
+            self.assertIn((e_listen["src"], "listen", e_listen["dst"]), kept_keys)
+            self.assertIn((e_other["src"], "bind", e_other["dst"]), pruned_keys)
+
     def test_mount_view_prefix_a2_self_clone_and_residual_net_causal_binding(self) -> None:
         """验证挂载视图前缀剥离、公理 A2 排除同程序自派生、M1/M2 良性一致及残余外联因果绑定。"""
         from causal.ruling import object_ruling

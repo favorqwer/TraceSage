@@ -57,6 +57,22 @@ def report_syscall(edge):
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+def _endpoint_content(edge, side):
+    """报告端点内容；进程路径缺失写成 <NA> 时，回退到唯一身份键（如进程实例编号）。"""
+    value = eg.strip_endpoint_key(edge.get(side))
+    if value and value != "<NA>":
+        return value
+    identities = {
+        eg.strip_endpoint_key(str(pair[1]))
+        for pair in (edge.get(side + "_identities") or [])
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and pair[1]
+    }
+    identities.discard("")
+    if len(identities) == 1:
+        return next(iter(identities))
+    return value
+
+
 def load_agent_report(path, scenario=None, *, include_event_ids=False):
     """读取场景、带原记录属性的三元组行，以及缺字段的记录数。"""
     path = Path(path)
@@ -76,8 +92,8 @@ def load_agent_report(path, scenario=None, *, include_event_ids=False):
     skipped = 0
     event_ids = {}
     for edge in edges:
-        src = eg.strip_endpoint_key(edge.get("src"))
-        dst = eg.strip_endpoint_key(edge.get("dst"))
+        src = _endpoint_content(edge, "src")
+        dst = _endpoint_content(edge, "dst")
         syscall = report_syscall(edge)
         if not src or not dst or not syscall or syscall == "<NA>":
             skipped += 1
@@ -110,6 +126,10 @@ def event_attribute_rows(report_path, rows):
             attrs["duration_ns"] = end - start
         for membership in event["memberships"]:
             src, syscall, dst = membership["bundle_triple"]
+            if src == "<NA>":
+                src = event.get("src_key") or src
+            if dst == "<NA>":
+                dst = event.get("dst_key") or dst
             key = (eg.strip_endpoint_key(src), syscall, eg.strip_endpoint_key(dst))
             if key in requested:
                 attributes.setdefault(key, []).append(attrs)

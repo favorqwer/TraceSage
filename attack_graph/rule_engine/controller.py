@@ -617,6 +617,7 @@ class NeuroSymbolicRuleController:
 
         kept: list[dict[str, Any]] = []
         pruned: list[dict[str, Any]] = []
+        deferred_bind: list[dict[str, Any]] = []
 
         for edge in unexcluded_edges:
             key = edge_key(edge)
@@ -635,6 +636,11 @@ class NeuroSymbolicRuleController:
                 pruned.append(rec)
                 continue
 
+            # 1.5) 监听套接字建立边延后裁决：同端点已有保留会话连接时保留
+            if str(edge.get("syscall") or "") in ("bind", "listen"):
+                deferred_bind.append(edge)
+                continue
+
             # 2) 仅对 unexcluded_kept 做残余相关性裁决
             if self._is_unconfirmed_attack_relevant(
                 edge, a, confirmed_procs, self.semantics, self.pipe_peers, anchor_pairs,
@@ -646,6 +652,26 @@ class NeuroSymbolicRuleController:
                 rec["prune_stage"] = "rule_v2_residual"
                 rec["reason"] = "规则裁决：未确认残余边无攻击公理/2跳命中，且不涉及高危物理动作或已确认攻击进程管道"
                 pruned.append(rec)
+
+        if deferred_bind:
+            session_endpoints: set[str] = set()
+            for item in list(confirmed_map.values()) + kept:
+                for side in ("src", "dst"):
+                    ep = str(item.get(side) or "")
+                    if "->" in ep:
+                        left, right = ep.split("->", 1)
+                        session_endpoints.add(left.lower().removeprefix("::ffff:"))
+                        session_endpoints.add(right.lower().removeprefix("::ffff:"))
+            for edge in deferred_bind:
+                endpoint = str(edge.get("dst") or "").strip().lower().removeprefix("::ffff:")
+                if endpoint in session_endpoints:
+                    kept.append(edge)
+                else:
+                    rec = dict(edge)
+                    rec["origin"] = "excluded"
+                    rec["prune_stage"] = "rule_v2_residual"
+                    rec["reason"] = "规则裁决：未确认残余边无攻击公理/2跳命中，且不涉及高危物理动作或已确认攻击进程管道"
+                    pruned.append(rec)
 
         self.stats["residual_unconfirmed_pruned"] += len(pruned)
         return kept, pruned

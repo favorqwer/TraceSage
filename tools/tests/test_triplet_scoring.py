@@ -15,6 +15,20 @@ from report_merge import merge_report_edges, refresh_event_totals
 
 
 class TripletScoringTest(unittest.TestCase):
+    def test_endpoint_normalization_strips_duplicate_parenthesized_path(self):
+        self.assertEqual(
+            engine.strip_endpoint_key("f:10_scene/host:/tmp/.cache-system/dnscat(/tmp/.cache-system/dnscat)"),
+            "/tmp/.cache-system/dnscat",
+        )
+        self.assertEqual(
+            engine.strip_endpoint_key("f:8_scene/host:/srv/uploads/.(/srv/uploads)/cache.php"),
+            "/srv/uploads/cache.php",
+        )
+        self.assertEqual(
+            engine.strip_endpoint_key("f:3_scene/host:/home/admin/profile (deleted)"),
+            "/home/admin/profile (deleted)",
+        )
+
     def test_poi_requires_event_id_on_actual_matching_edge(self):
         poi = {"src": "/bin/rm", "syscall": "unlink", "dst": "/tmp/file"}
         write = {"src": "/bin/sh", "syscall": "write", "dst": "/tmp/file"}

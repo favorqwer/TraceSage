@@ -94,6 +94,40 @@ class TemporalPruningInMemoryContractTests(unittest.TestCase):
         self.assertEqual([e["event_ids"] for e in removed], [[12]])
         self.assertEqual(stats["removed_pending_edges"], 1)
 
+    def test_pending_spawn_kept_when_child_already_compromised(self) -> None:
+        edge = {"syscall": "execve"}
+        spawn = {"id": "e1", "start": 1, "finish": 2, "rel": "ProcessToProcess", "src": "systemd", "dst": "agent",
+                 "action": "exec"}
+        self.assertTrue(temporal._is_unexcluded_causal(edge, spawn, set(), {"agent"}, set(), set()))
+        self.assertFalse(temporal._is_unexcluded_causal(edge, spawn, set(), set(), set(), set()))
+        exit_ev = {**spawn, "id": "e2", "action": "exit"}
+        self.assertFalse(temporal._is_unexcluded_causal({"syscall": "exit"}, exit_ev, set(), {"agent"}, set(), set()))
+
+    def test_accept_is_restored_only_when_same_connection_has_retained_io(self) -> None:
+        conn = "10.0.0.1:5000->10.0.0.2:22"
+        other = "10.0.0.1:5001->10.0.0.2:22"
+        kept_pending = [
+            {"src": conn, "syscall": "read", "dst": "/usr/sbin/sshd", "origin": "kept", "event_ids": [1]},
+        ]
+        removed = [
+            {"src": conn, "syscall": "accept", "dst": "/usr/sbin/sshd", "origin": "excluded",
+             "prune_stage": "s6_5_temporal", "previous_reason": "old", "event_ids": [2]},
+            {"src": other, "syscall": "accept", "dst": "/usr/sbin/sshd", "origin": "excluded",
+             "prune_stage": "s6_5_temporal", "previous_reason": "old", "event_ids": [3]},
+            {"src": conn, "syscall": "write", "dst": "/usr/sbin/sshd", "origin": "excluded",
+             "prune_stage": "s6_5_temporal", "previous_reason": "old", "event_ids": [4]},
+        ]
+        restored, remaining = temporal._restore_session_accepts([], kept_pending, removed)
+        self.assertEqual([e["event_ids"] for e in restored], [[2]])
+        self.assertEqual(restored[0]["origin"], "kept")
+        self.assertNotIn("prune_stage", restored[0])
+        self.assertEqual([e["event_ids"] for e in remaining], [[3], [4]])
+
+        confirmed = [{"src": conn, "syscall": "write", "dst": "/usr/sbin/sshd", "event_ids": [9]}]
+        restored_by_confirmed, remaining = temporal._restore_session_accepts(confirmed, [], removed)
+        self.assertEqual([e["event_ids"] for e in restored_by_confirmed], [[2]])
+        self.assertEqual(len(remaining), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
