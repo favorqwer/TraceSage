@@ -23,3 +23,6 @@ experiments/DEPIMPACT/.baseline-build/
 experiments/DEPCOMM/deps/
 .workbuddy-ai/
 
+
+# 论文 PDF 不纳入版本管理
+paper/**/*.pdf

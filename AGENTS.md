@@ -79,13 +79,13 @@ TraceSage/
 │   ├── design/               # L2 设计依据：公理、流程讲解、实验计划、问题清单、边界清单
 │   ├── reference/            # 外部手册：Sysdig 使用与速查（按需查）
 │   └── papers/               # 外部参考论文 PDF 与阅读摘要（不入 Git）
-├── paper/                    # 论文写作、文献索引、实验依据与投稿材料
-├── output/                   # 产出结果：parser-v2/（.tsg）、rule-kg/（v2 规则库）、attack-graph-baseline/、provenance-baseline/（历史冻结）、experiment-runs/final-v1/（论文实验统一目录：主实验、消融、depimpact-baseline、depcomm-baseline）、runs/（当次运行，不得当基线）、archives/（归档）
+├── paper/                    # 论文写作、文献索引、实验依据、插图与投稿材料（总索引 paper/README.md）
+├── output/                   # 产出结果：parser-v2/（.tsg）、rule-kg/（v2 规则库）、provenance-baseline/（历史冻结）、experiment-runs/final-v1/（论文实验统一目录：主实验、消融、depimpact-baseline、depcomm-baseline）、runs/（当次运行，不得当基线）、archives/（归档；attack-graph-baseline-legacy/ 为研究点二旧基线输入）
 ├── tmp/                      # 临时文件与诊断数据区（随时可清）
 ├── tools/                    # 现役评测、构库、图查询与校验工具
 ├── parser/                   # SCAP/CDM 流式解析并构建 .tsg 溯源图索引（可选 --sink neo4j 兼容 Neo4j）
 ├── attack_graph/             # 当前研究点一开发与迭代主线（零 Neo4j：.tsg + 统一单文件规则库 + 四模块架构）
-├── attack_path/              # 当前研究点二开发主线（零查库消费 events_v2/*.events.json.gz 与 .tsg）
+├── attack_path/              # 当前研究点二开发主线（零查库消费 archives/attack-graph-baseline-legacy/events_v2/*.events.json.gz 与 .tsg）
 └── experiments/              # 对比实验、消融与论文统计脚本：ablation/、cpr_baselines/、DEPCOMM/、DEPIMPACT/、plain_llm/、paper_scripts/
 ```
 
@@ -93,13 +93,13 @@ TraceSage/
 
 ### 图存储与数据库命名规范
 - **主线零 Neo4j 存储口径**：`parser` 默认输出、`attack_graph`、`attack_path`、`experiments/DEPIMPACT`、`tools/run_all_engine_v2.py` 与 `tools/score_report_product.py` 均在运行期不连接 Neo4j；
-  直接读写单文件全属性索引 `output/parser-v2/<场景名>.tsg`（`tsg-v2`）、统一单文件规则知识库 `output/rule-kg/v2/knowledge_base.json`（零留一折）与伴生事件明细 `events_v2/*.events.json.gz`。
+  直接读写单文件全属性索引 `output/parser-v2/<场景名>.tsg`（`tsg-v2`）、统一单文件规则知识库 `output/rule-kg/v2/knowledge_base.json`（零留一折）与旧基线伴生事件明细 `output/archives/attack-graph-baseline-legacy/events_v2/*.events.json.gz`（研究点二只读输入）。
 - **Neo4j `-v2` 兼容与外围模块底线**：每个场景对应的 Neo4j `-v2` 数据库采用小写字母与连字符命名，前缀统一为 `attack-`，结尾为 `-v2`（标准物理规范 Schema）。
   仍连接 Neo4j 的外围工具与对比基线（`experiments/plain_llm`、`tools/score_graph_product.py`（产物无内嵌 syscall 时反查）以及 `parser --sink neo4j`）严禁使用无 `-v2` 后缀的 Neo4j 库（缺少 `action`、`start_ns`、`result` 等属性），且数据库操作必须使用官方驱动与参数化 Cypher，禁止字符串拼接构造 Cypher。
 
 ### 基线产物归属
 
-- 正式基线：当前开发主线 `attack_graph` 写 `output/attack-graph-baseline/`；对比实验基线 DEPIMPACT 写 `output/experiment-runs/final-v1/depimpact-baseline/<场景名>/`，DEPCOMM 写 `output/experiment-runs/final-v1/depcomm-baseline/<场景名>/`；历史冻结基线只读保留在 `output/provenance-baseline/`。
+- 正式基线：当前开发主线 `attack_graph` 的论文实验统一目录为 `output/experiment-runs/final-v1/`（`sysdig-full/` 为 Sysdig 基线）；对比实验基线 DEPIMPACT 写 `output/experiment-runs/final-v1/depimpact-baseline/<场景名>/`，DEPCOMM 写 `output/experiment-runs/final-v1/depcomm-baseline/<场景名>/`；历史冻结基线只读保留在 `output/provenance-baseline/`；旧 `output/attack-graph-baseline/` 已删除，研究点二依赖的 `events_v2/`、`reports_v2/` 迁至 `output/archives/attack-graph-baseline-legacy/`。
 - 研究点一每次跑完主实验或消融，立即在结果文件和给用户的汇报里并列记录同场景原正式基线、本次实测和差值，至少包括召回率、查准率、命中数、报告三元组数、模型请求、token 与耗时。消融同时给出组间对比。基线缺失或口径不一致时明确注明。
 - 当次运行与测试产物：统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`），均不得当作正式基线，也不得覆盖既有基线。
 - `tools/run_all_engine_v2.py` 必须显式传入当次运行的 `--output-root`；直接调用 `experiments/DEPIMPACT/baseline/run-baseline.sh` 做当次测试时必须显式传输出目录（默认目录指向正式基线）。落盘文件构成（`baseline.json`、`groundtruth-eval.txt`、`OVERVIEW.md`）与汇总口径见 `docs/agents/evaluation-protocol.md`。
@@ -114,7 +114,7 @@ TraceSage/
 | `parser/README.md` | L1 契约 | 解析器结构、写出模式、读取后端、TSG2 二进制布局与离线查询 | 改解析逻辑、查字段或索引格式、离线查边 |
 | `attack_graph/README.md` | L1 契约 | 研究点一主线：`attack_graph` 零 Neo4j 四模块架构、判据表、控制点、判定重放与运行/评分命令 | 开发或改动 `attack_graph`、查运行与评测口径 |
 | `attack_path/README.md` | L1 契约 | 研究点二主线：`attack_path` 零查库加载 `events_v2` / `.tsg`、模块与命令 | 开发或改动 `attack_path`、查问题 1 ～ 27 进展 |
-| `experiments/*/README.md` | L1 契约 | 各对照实验的输入口径、运行命令与产物（含 `ablation/`、`DEPIMPACT/baseline/`、`plain_llm/`） | 跑或核对对应实验 |
+| `experiments/*/README.md` | L1 契约 | 各对照实验的输入口径、运行命令与产物（含 `ablation/`、`DEPIMPACT/baseline/`、`DEPCOMM/`、`plain_llm/`、`cpr_baselines/`） | 跑或核对对应实验 |
 | `docs/design/PROVENANCE_GRAPH_MODELING_AXIOMS.md` | L2 设计 | 建模公理与物理工程规矩 | 判断某条建模是否有物理依据 |
 | `docs/design/项目流程讲解说明.md` | L2 设计 | 研究点一管线原理与关键取舍 | 需要理解机制为何这样设计时按需读 |
 | `docs/design/研究点一完整与消融实验计划.md` | L2 设计 | 研究点一主实验与消融执行计划、命令与验收 | 跑正式实验前 |
@@ -123,4 +123,5 @@ TraceSage/
 | `docs/reference/Sysdig-User-Guide.md` | 参考 | Sysdig 完整使用手册 | 查 sysdig 命令行、字段与输出格式 |
 | `docs/reference/Sysdig-Quick-Reference-Guide.md` | 参考 | Sysdig 命令与选项速查 | 只需要查某个参数时 |
 | `docs/reference/excluded-papers.csv` | 参考 | 已排除的参考论文清单 | 核对某篇论文是否已排除时 |
-| `paper/research_1/08_投稿材料/投稿规划/研究点一投稿计划.md` | 非工程 | 研究点一五轮投稿计划及录用依据 | 默认不读 |
+| `paper/README.md` | 非工程 | 论文资料总索引（写作规划、参考文献、论文正文、插图、表格、实验依据、排版工程、投稿材料） | 默认不读 |
+| `paper/research_1/1_计划/论文投稿计划.md` | 非工程 | 研究点一五轮投稿计划及录用依据 | 默认不读 |
