@@ -6,7 +6,7 @@
 
 | 系统 | 位置 |
 |---|---|
-| attack_graph（当前主线正式基线，零 Neo4j） | `output/attack-graph-baseline/` |
+| attack_graph（当前主线 Sysdig 基线，零 Neo4j） | `output/experiment-runs/final-v1/sysdig-full/` |
 | provenance（历史冻结基线） | `output/provenance-baseline/` |
 | engine（DEPIMPACT 纯图遍历，直读 `output/parser-v2/*.tsg`，零 Neo4j） | `output/experiment-runs/final-v1/depimpact-baseline/` |
 | 纯 LLM（本目录，读取 `-v2` Neo4j） | `output/runs/plain-llm/` |

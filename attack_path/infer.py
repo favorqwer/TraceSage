@@ -6,7 +6,7 @@
 
 示例：
     python -m attack_path.infer --model tmp/rp2_runs/demo_9_model.json --scenario 9_Site_Defacement
-    python -m attack_path.infer --model tmp/rp2_runs/demo_9_model.json --events output/attack-graph-baseline/events_v2/9_Site_Defacement.events.json.gz --top-k 5
+    python -m attack_path.infer --model tmp/rp2_runs/demo_9_model.json --events output/archives/attack-graph-baseline-legacy/events_v2/9_Site_Defacement.events.json.gz --top-k 5
 """
 from __future__ import annotations
 

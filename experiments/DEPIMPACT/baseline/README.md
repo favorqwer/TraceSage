@@ -80,8 +80,8 @@ python experiments/DEPIMPACT/run_final_baseline.py
 
 - `stages`：b_raw / b_cpr / b_score / forward_union / final 各阶段顶点数与边数；
 - `poi`：POI 事件签名、类型与起止时间；
-- `entry_candidates` 与 `entry_ranking`：候选数量与 top-5 入口的排名、复合分、声誉；
-- `entry_candidate_lists`：三类入口候选的完整名单（id/签名/声誉/复合分/最早因果时间）；
+- `entry_candidates` 与 `entry_ranking`：候选数量与 top-5 入口的排名、排名分（当前等于声誉，权重 `[1,0]`）、声誉；
+- `entry_candidate_lists`：三类入口候选的完整名单（id/签名/声誉/排名分/最早因果时间）；
 - `forward_per_entry`：每个入口的正向扩展规模；
 - `final_vertex_mix`、`final_event_distribution`：最终图构成；
 - `final_vertices` / `final_edges`：最终图全部顶点（含声誉）与边；每条边含规范化边键、

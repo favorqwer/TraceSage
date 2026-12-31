@@ -77,7 +77,7 @@ python -m attack_path.infer --model output/runs/attack-path/bn_model_10scenarios
 python -m attack_path.run_phase3 --load-model output/runs/attack-path/bn_model_10scenarios.json --reuse-cache
 ```
 
-日常开发与测试单场景报告统一写 `output/runs/` 对应子目录，严禁直接写入 `output/attack-graph-baseline/` 或 `output/provenance-baseline/`。
+日常开发与测试单场景报告统一写 `output/runs/` 对应子目录，严禁直接写入 `output/provenance-baseline/`、`output/experiment-runs/final-v1/` 或 `output/archives/attack-graph-baseline-legacy/`。
 
 **引擎测试（当次运行，不写基线）：**
 ```bash

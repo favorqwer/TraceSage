@@ -4,11 +4,9 @@
 
 ## 基线产物落盘位置
 
-- 当前主线 `attack_graph/` 的唯一正式基线存放目录为 `output/attack-graph-baseline/`：基于零 Neo4j 环境（`output/parser-v2/*.tsg` 单文件 `tsg-v2` 索引；该基线由规则快照 `output/rule-kg/v1` 生成，现行统一规则库为 `output/rule-kg/v2/knowledge_base.json`，零留一折）。
-  固化内容：10 场景聚合报告（`reports_v2/*.json.gz`）、伴生单事件明细与去重实体属性表（`events_v2/*.events.json.gz`，供研究点二 `attack_path/loader.py` 零查库直读）、逐批判定重放轨迹（`traces/*.trace.jsonl`，供 `--replay-trace` 免模型调用复现）、`summary_v2.json`、输入与代码指纹（`input-fingerprints.json`、`code-fingerprints.json`）以及 `OVERVIEW.md`。
-  在未经过全 10 场景完整实测并显式晋升前，不得将中间实验写入该目录。
+- 当前主线 `attack_graph/` 的论文实验统一目录为 `output/experiment-runs/final-v1/`：`sysdig-full/` 的 10 场完整系统结果即当前 Sysdig 基线（基于 `output/parser-v2/*.tsg` 与现行统一规则库 `output/rule-kg/v2/knowledge_base.json`，零留一折）。旧 `output/attack-graph-baseline/` 目录已删除；研究点二依赖的 `events_v2/`、`reports_v2/`、`summary_v2.json`、`OVERVIEW.md` 已迁移至 `output/archives/attack-graph-baseline-legacy/`，仅作研究点二只读输入。
 - 历史冻结基线归档保留在 `output/provenance-baseline/`：包含 10 份压缩报告、`summary_v2.json`、代码指纹、`tested-source.zip` 与 `OVERVIEW.md`，作为历史对照组只读留档，严禁擅自覆盖。
-- 对比实验基线统一写 `output/experiment-runs/final-v1/` 下的对应子目录：DEPIMPACT 写 `depimpact-baseline/<场景名>/`（`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 完整评分输出，`score.json` 是同一份产物的机器可读评分）；DEPCOMM 写 `depcomm-baseline/<场景名>/`（`mode_a_poi_connected/`、`mode_b_infopaths_top3/`、`meta/`、`run.json`，`score.json` 为口径 A、`score_mode_b.json` 为口径 B）。汇总写在各目录 `summary.json` 与 `output/experiment-runs/final-v1/README.md`。DEPIMPACT 入口规则为仓库适配版（非论文 4.3.2 原样），偏离项见 `experiments/DEPIMPACT/baseline/README.md`；`output/engine-baseline/` 旧 Neo4j 产物已删除。
+- 对比实验基线统一写 `output/experiment-runs/final-v1/` 下的对应子目录：DEPIMPACT 写 `depimpact-baseline/<场景名>/`（`baseline.json` 是引擎交付的最终图，`groundtruth-eval.txt` 是 `tools/score_graph_product.py` 完整评分输出，`score.json` 是同一份产物的机器可读评分）；DEPCOMM 写 `depcomm-baseline/<场景名>/`（`mode_a_poi_connected/`、`mode_b_infopaths_top3/`、`meta/`、`run.json`，`score.json` 为口径 A、`score_mode_b.json` 为口径 B）。汇总写在各目录 `summary.json` 与 `output/experiment-runs/final-v1/README.md`。DEPIMPACT 入口规则为仓库适配版（非论文 4.3.2 原样），偏离项见 `experiments/DEPIMPACT/baseline/README.md`。
 - 当次运行时测试与消融产物统一写 `output/runs/` 对应子目录（`output/runs/attack-graph/`、`output/runs/attack-path/`、`output/runs/ablation/`、`output/runs/depcomm/`、`output/runs/engine/`、`output/runs/plain-llm/`）；这些目录不得当作正式基线。
 - 引擎批跑必须向 `tools/run_all_engine_v2.py` 显式传入 `--output-root`；当次评测使用独立目录。
 - 历史基线的输入与代码指纹使用当次运行记录的路径。复核历史归档时，在对应代码版本和归档所记录的路径下核对文件内容，新运行使用当前目录和重新生成的指纹。

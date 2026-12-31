@@ -96,5 +96,5 @@
 
 1. 运行时标注只用于独立评分。知识库由建库场景的图和标注离线生成。若当前场景参与建库，报告会记录 `in_sample_warning` 并输出 `IN_SAMPLE_WARNING`，这类结果按同源评测单独披露。
 2. 没有跨主机对端流量自动对齐模块；目标事件和跨主机关联属于外部输入边界。
-3. 正式基线归档于 `output/attack-graph-baseline/`，日常测试与消融运行写 `output/runs/attack-graph/`，不得覆盖既有基线。
+3. 论文实验统一目录为 `output/experiment-runs/final-v1/`（`sysdig-full/` 为 Sysdig 基线），日常测试与消融运行写 `output/runs/attack-graph/`，不得覆盖既有基线。
 4. 场景测试、评分和汇总遵循 `docs/agents/test-runbook.md` 与 `docs/agents/evaluation-protocol.md`。

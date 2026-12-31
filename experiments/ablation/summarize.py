@@ -4,7 +4,7 @@
 
 默认从 --full（output/runs/ablation/full/summary.json 或同目录下各场景 report.json）读取新跑出来的
 完整系统结果，不再隐式混用重构前的冻结历史基线；仅在显式传入 --use-frozen-baseline 时才读取旧基线。
-严格遵循 docs/agents/evaluation-protocol.md：合并平均（微平均）+ 最小/中位/最大分布 + 逐场景配对差值，不合成 F1。
+严格遵循 docs/agents/evaluation-protocol.md：合并平均（微平均）+ 最小/中位/最大分布 + 逐场景配对差值；不把 F1 作为总成绩（召回、查准分开报，F1 仅在论文表格按需辅助展示）。
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 import score_report_product as scorer  # noqa: E402
 
-BASELINE_DIR = REPO_ROOT / "output" / "attack-graph-baseline"
+BASELINE_DIR = REPO_ROOT / "output" / "archives" / "attack-graph-baseline-legacy"
 ABLATION_ROOT = REPO_ROOT / "output" / "runs" / "ablation"
 SCENARIOS_FILE = REPO_ROOT / "attack_graph" / "config" / "scenarios.json"
 
@@ -263,7 +263,7 @@ def main() -> int:
     parser.add_argument(
         "--use-frozen-baseline",
         action="store_true",
-        help="显式改用 output/attack-graph-baseline/summary_v2.json 历史冻结基线作为 full 组（默认禁用以防新旧混拼）",
+        help="显式改用 output/archives/attack-graph-baseline-legacy/summary_v2.json 历史冻结基线作为 full 组（默认禁用以防新旧混拼）",
     )
     parser.add_argument("--out-md", type=Path, default=ABLATION_ROOT / "OVERVIEW.md")
     parser.add_argument("--out-json", type=Path, default=ABLATION_ROOT / "summary.json")

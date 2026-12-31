@@ -9,7 +9,8 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ATTACK_GRAPH_DIR = REPO_ROOT / "attack_graph"
 ATTACK_PATH_DIR = Path(__file__).resolve().parent
-BASELINE_DIR = REPO_ROOT / "output" / "attack-graph-baseline"
+# 旧 output/attack-graph-baseline/ 已删除；研究点二只读依赖的 events_v2/、reports_v2/ 等迁至 archives 下。
+BASELINE_DIR = REPO_ROOT / "output" / "archives" / "attack-graph-baseline-legacy"
 PATH_BASELINE_DIR = REPO_ROOT / "output" / "attack-path-baseline"
 PATH_RUNS_DIR = REPO_ROOT / "output" / "runs" / "attack-path"
 
@@ -57,12 +58,12 @@ def open_graph(scenario: str) -> Any:
 
 
 def baseline_report_path(scenario: str) -> Path:
-    """返回研究点一正式基线压缩报告路径。"""
+    """返回研究点一旧基线压缩报告路径（已迁至 archives/attack-graph-baseline-legacy）。"""
     return BASELINE_DIR / "reports_v2" / f"{scenario}.json.gz"
 
 
 def baseline_events_path(scenario: str) -> Path:
-    """返回研究点一正式基线伴生事件明细路径。"""
+    """返回研究点一旧基线伴生事件明细路径（已迁至 archives/attack-graph-baseline-legacy）。"""
     return BASELINE_DIR / "events_v2" / f"{scenario}.events.json.gz"
 
 

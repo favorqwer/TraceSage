@@ -104,7 +104,7 @@ def run_scenario(
     )
     if any(
         out_path.is_relative_to((REPO_ROOT / "output" / directory).resolve())
-        for directory in ("attack-graph-baseline", "provenance-baseline", "experiment-runs/final-v1")
+        for directory in ("provenance-baseline", "experiment-runs/final-v1", "archives/attack-graph-baseline-legacy")
     ):
         raise ValueError("当次运行产物必须写到正式基线目录之外")
     if out_path.exists() or out_path.with_suffix(".trace.jsonl").exists():

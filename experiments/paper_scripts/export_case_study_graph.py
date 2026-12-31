@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = REPO_ROOT / "output" / "paper-materials"
+OUT_DIR = REPO_ROOT / "paper" / "research_1" / "4_稿件" / "图"
 OUT_DOT = OUT_DIR / "case_study_scenario_8.dot"
 OUT_SVG = OUT_DIR / "case_study_scenario_8.svg"
 
@@ -273,7 +273,7 @@ def main():
     proc_resolved -> net_upstream_dns  [label="sendto", style="dashed", color="#BDBDBD", fontcolor="#9E9E9E"];
 }
 """
-    # 写入 output/paper-materials/
+    # 写入 paper/research_1/4_稿件/图/
     with open(OUT_DOT, "w", encoding="utf-8") as f:
         f.write(dot_content)
     print(f"[*] DOT 文件已写入: {OUT_DOT}")

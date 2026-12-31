@@ -1,13 +1,13 @@
 # Attack Path：研究点二攻击路径推理主线
 
-> **目录定位**：`attack_path/` 是 TraceSage **研究点二（基于静态贝叶斯网络的系统异常行为推理方法）** 的主开发目录，与研究点一主线目录 `attack_graph/` 并列。运行期全程零 Neo4j 依赖，只读消费 `output/attack-graph-baseline/events_v2/*.events.json.gz` 与单文件全属性索引 `output/parser-v2/<场景名>.tsg`。
+> **目录定位**：`attack_path/` 是 TraceSage **研究点二（基于静态贝叶斯网络的系统异常行为推理方法）** 的主开发目录，与研究点一主线目录 `attack_graph/` 并列。运行期全程零 Neo4j 依赖，只读消费旧基线事件明细（已迁至 `output/archives/attack-graph-baseline-legacy/events_v2/*.events.json.gz`）与单文件全属性索引 `output/parser-v2/<场景名>.tsg`。
 > **权威级别**：L1 契约（研究点二模块、命令与问题状态的唯一真源）。｜ **何时读**：开发或改动 `attack_path`、查问题 1 ～ 27 进展时。
 
 ## 1. 与 `attack_graph/` 的依赖与耦合边界
 
 - **复用基础规则与索引工具**：`attack_path/` 通过 `_bridge.py` 导入 `attack_graph` 的 `config_loader`（场景配置与 POI）与 `reporting.default_events_path`（由报告路径推导伴生事件明细路径）；
   `preprocess.py` 导入 `os_ontology.STATELESS_HUBS` 与 `models.parse_endpoint`、`models.is_loopback_dns_resolver`；图数据通过 `parser.tsg_format.TSGReader` 按需零拷贝只读访问 `output/parser-v2/<场景名>.tsg`。
-- **单向只读消费主线产物**：第一至第三阶段严格只读消费 `output/attack-graph-baseline/` 下的 `events_v2/*.events.json.gz`（不修改 `attack_graph/` 已有流程与正式基线）。
+- **单向只读消费主线产物**：第一至第三阶段严格只读消费 `output/archives/attack-graph-baseline-legacy/` 下的 `events_v2/*.events.json.gz`（旧基线数据迁移位置；不修改 `attack_graph/` 已有流程与正式基线）。
 - **第四阶段反馈联动**：反馈优化闭环（问题 24）需与 `attack_graph/` 配合，通过显式开关参数增量接入复核接口，保留现有基线与 `--replay-trace` 独立复现能力。
 
 ## 2. 已落地模块全景（第一至第三阶段主干闭环）
