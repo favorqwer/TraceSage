@@ -1,0 +1,20 @@
+﻿dataset,scenario,poi,vertices,edges,steps_total,gt_rules
+sysdig,1_Web_Exploit_Ransomware,file:/srv/data/README_RESTORE.txt (write),34094,1219215,101,2
+sysdig,2_SSH_Spray_Lateral_Exfiltration,network:100.116.135.31:45794->100.86.108.4:22 (write),8999,573101,54,2
+sysdig,3_Phishing_Beacon_Cryptomining,network:100.86.108.4:59062->100.84.151.2:8080 (sendto),10880,691937,72,2
+sysdig,4_Repo_Poisoning_Backdoor,network:100.74.213.15:53648->100.86.108.4:22 (write),12747,377637,84,0
+sysdig,5_Exposed_Service_Pivot,network:100.86.108.4:52972->100.116.135.31:6379 (write),11375,123150,163,0
+sysdig,6_Web_SQLi_Data_Exfiltration,network:100.74.213.15:40316->100.86.108.4:80 (write),5493,725504,46,0
+sysdig,7_DB_Bruteforce_Datawipe,file:/srv/bizapp/logs/bizapp-sync.log (unlink),3907,142090,73,2
+sysdig,8_FTP_WeakCreds_WebShell_Exfiltration,network:100.86.108.4:48182->100.74.213.15:8888 (sendto),6484,1381893,63,2
+sysdig,9_Site_Defacement,network:192.168.122.128:50418->192.168.122.129:8081 (sendfile),25401,705311,74,0
+sysdig,10_Tomcat_Weakcreds_DNS_Exfiltration,network:100.74.213.15:48370->100.86.108.4:8080 (write),65825,2810362,95,5
+darpa-e3,E3_THEIA_3.11_Extension,file:/var/log/mail (unlink) @40363057,56322,298378,11,1
+darpa-e3,E3_THEIA_3.3_Firefox,file:/var/log/xdev (write) @4275572,29864,3128845,12,1
+darpa-e3,E3_THEIA_4.6_Phishing,network:128.55.12.110:50742->208.75.117.2:80 (sendto) @1128707,29864,3128845,7,0
+darpa-e3,E3_TRACE_3.15_Pine,file:/tmp/ztmp (unlink) @11247771,18759,166266,13,1
+darpa-e3,E3_TRACE_4.9_PhishingExec,network:128.55.12.118:39867->103.12.253.24:80 (connect) @16369782,75925,240226,7,2
+darpa-e5,E5_THEIA_1_20190510_SSH,network:128.55.12.110:59044->128.55.12.118:22 (connect) @18908511,9191,280412,17,4
+darpa-e5,E5_THEIA_1_20190515,network:128.55.12.110:40837->208.203.20.42:80 (sendto) @12380745,7628,214821,8,2
+darpa-e5,E5_TRACE_2_20190510_SSH,process:DF4AF963-C31C-DAFC-B5C6-D86F33322775||13837|1557515404354000000|94837B81-5D8C-6B58-AF4F-9F95DFBD29F2 (execve) @4533241,26199,1463864,13,2
+darpa-e5,E5_TRACE_2_20190514_Firefox,network:128.55.12.118:41102->69.155.209.87:80 (sendto) @5759114,32591,647165,11,3

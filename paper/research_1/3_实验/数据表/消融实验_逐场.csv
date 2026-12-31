@@ -1,0 +1,16 @@
+﻿scenario,variant,variant_label,recall_pct,precision_pct,f1_pct,steps_hit,steps_total,correct_triples,reported_triples,rule_pruned_edges,guard_recall_downgraded,guard_precision_downgraded,residual_pruned_edges,llm_calls,tokens_in,tokens_out,tokens,seconds,source_path
+1_Web_Exploit_Ransomware,base,Base：单边直判,100.0,77.35,87.23,101,101,12475,16128,0,0,0,0,178,1493488,376512,1870000,759.728,output/experiment-runs/final-v1/ablation-summary/summary.json
+2_SSH_Spray_Lateral_Exfiltration,base,Base：单边直判,88.89,55.38,68.24,48,54,412,744,0,0,0,0,24,147810,15523,163333,76.089,output/experiment-runs/final-v1/ablation-summary/summary.json
+5_Exposed_Service_Pivot,base,Base：单边直判,98.77,27.62,43.16,161,163,161,583,0,0,0,0,10,64307,12967,77274,42.441,output/experiment-runs/final-v1/ablation-summary/summary.json
+6_Web_SQLi_Data_Exfiltration,base,Base：单边直判,93.48,1.92,3.75,43,46,43,2245,0,0,0,0,41,265694,51385,317079,120.955,output/experiment-runs/final-v1/ablation-summary/summary.json
+7_DB_Bruteforce_Datawipe,base,Base：单边直判,87.67,95.71,91.51,64,73,1026,1072,0,0,0,0,43,486894,3632,490526,33.822,output/experiment-runs/final-v1/ablation-summary/summary.json
+1_Web_Exploit_Ransomware,bundling,+ 多级束聚合（无规则）,85.15,77.71,81.26,86,101,12460,16034,0,0,0,0,28,451542,41858,493400,205.942,output/experiment-runs/final-v1/ablation-summary/summary.json
+2_SSH_Spray_Lateral_Exfiltration,bundling,+ 多级束聚合（无规则）,100.0,82.62,90.48,54,54,637,771,0,0,0,0,17,272917,24495,297412,127.361,output/experiment-runs/final-v1/ablation-summary/summary.json
+5_Exposed_Service_Pivot,bundling,+ 多级束聚合（无规则）,82.82,42.06,55.79,135,163,135,321,0,0,0,0,16,233763,22242,256005,112.462,output/experiment-runs/final-v1/ablation-summary/summary.json
+6_Web_SQLi_Data_Exfiltration,bundling,+ 多级束聚合（无规则）,91.3,1.04,2.07,42,46,42,4020,0,0,0,0,6,84512,6868,91380,83.692,output/experiment-runs/final-v1/ablation-summary/summary.json
+7_DB_Bruteforce_Datawipe,bundling,+ 多级束聚合（无规则）,42.47,39.36,40.85,31,73,37,94,0,0,0,0,5,60769,4046,64815,49.771,output/experiment-runs/final-v1/ablation-summary/summary.json
+1_Web_Exploit_Ransomware,rules,+ 双向规则引擎（完整系统）,97.03,78.84,86.99,98,101,12472,15820,108,1,9,254,32,630643,46942,677585,185.924,output/experiment-runs/final-v1/ablation-summary/summary.json
+2_SSH_Spray_Lateral_Exfiltration,rules,+ 双向规则引擎（完整系统）,100.0,82.62,90.48,54,54,637,771,21,4,0,7,15,287980,20647,308627,109.285,output/experiment-runs/final-v1/ablation-summary/summary.json
+5_Exposed_Service_Pivot,rules,+ 双向规则引擎（完整系统）,98.16,50.0,66.25,160,163,160,320,16,4,1,31,18,320329,25007,345336,109.068,output/experiment-runs/final-v1/ablation-summary/summary.json
+6_Web_SQLi_Data_Exfiltration,rules,+ 双向规则引擎（完整系统）,95.65,1.11,2.19,44,46,44,3968,0,0,0,1,0,0,0,0,8.707,output/experiment-runs/final-v1/ablation-summary/summary.json
+7_DB_Bruteforce_Datawipe,rules,+ 双向规则引擎（完整系统）,91.78,98.77,95.15,67,73,3855,3903,2,1,1,3,5,61455,4227,65682,60.845,output/experiment-runs/final-v1/ablation-summary/summary.json
